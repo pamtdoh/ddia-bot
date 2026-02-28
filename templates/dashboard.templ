@@ -6,14 +6,137 @@ templ Dashboard(summary DashboardSummary) {
 	@Layout("DDIA Study Dashboard", "dashboard") {
 		<h1 class="page-title">Dashboard</h1>
 
+		<!-- Mastery Score -->
+		<div class="card mastery-card" style={ fmt.Sprintf("border-left: 4px solid var(--%s)", summary.Mastery.ColorClass) }>
+			<div style="display: flex; justify-content: space-between; align-items: center">
+				<div>
+					<h3>DDIA Mastery Score</h3>
+					<div class="value" style={ fmt.Sprintf("color: var(--%s)", summary.Mastery.ColorClass) }>
+						{ fmt.Sprintf("%.0f", summary.Mastery.Overall) }
+						<span style="font-size: 16px; color: var(--text-muted)">/100</span>
+					</div>
+				</div>
+				<div style="display: flex; gap: 16px; text-align: center">
+					<div>
+						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Coverage) }</div>
+						<div style="font-size: 11px; color: var(--text-muted)">Coverage</div>
+					</div>
+					<div>
+						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Strength) }</div>
+						<div style="font-size: 11px; color: var(--text-muted)">Strength</div>
+					</div>
+					<div>
+						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Retention) }</div>
+						<div style="font-size: 11px; color: var(--text-muted)">Retention</div>
+					</div>
+					<div>
+						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Recency) }</div>
+						<div style="font-size: 11px; color: var(--text-muted)">Recency</div>
+					</div>
+				</div>
+			</div>
+			@LearnMore("How is mastery calculated?", "Mastery is a composite of 4 factors: Coverage (30%) — topics seen vs total; Strength (25%) — average stability across topics; Retention (25%) — 30-day quiz success rate vs 90% target; Recency (20%) — % of topics reviewed within their due window. Score is color-coded: Red (<40), Yellow (40-70), Green (70+).")
+		</div>
+
 		<!-- Stats Cards -->
-		<div id="stats" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="innerHTML">
+		<div id="stats" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="innerHTML" style="margin-top: 16px">
 			@StatsCards(summary.Stats)
+		</div>
+
+		<!-- Strength Distribution + Retention -->
+		<div class="grid grid-2" style="margin-top: 16px">
+			<div class="card">
+				<h3>Strength Distribution</h3>
+				<div class="chart-container" data-chart={ strengthChartJSON(summary.Strength) }>
+					<canvas></canvas>
+				</div>
+				<div style="display: flex; justify-content: center; gap: 16px; margin-top: 12px; font-size: 12px">
+					<span><span style="color: var(--red)">●</span> Critical { fmt.Sprintf("%d", summary.Strength.Critical) }</span>
+					<span><span style="color: var(--orange)">●</span> Weak { fmt.Sprintf("%d", summary.Strength.Weak) }</span>
+					<span><span style="color: var(--yellow)">●</span> Moderate { fmt.Sprintf("%d", summary.Strength.Moderate) }</span>
+					<span><span style="color: var(--green)">●</span> Strong { fmt.Sprintf("%d", summary.Strength.Strong) }</span>
+					<span><span style="color: var(--text-muted)">●</span> New { fmt.Sprintf("%d", summary.Strength.New) }</span>
+				</div>
+				@LearnMore("What is strength?", "Strength is based on FSRS stability — how many days your memory for a topic lasts before recall drops below 90%. Critical (<3d) means you'll likely forget soon. Weak (3-14d) needs regular review. Moderate (14-60d) is building well. Strong (60d+) is well-learned.")
+			</div>
+			<div class="card">
+				<h3>Retention Rate</h3>
+				if summary.ReviewCount > 0 {
+					<div style="text-align: center; padding: 20px 0">
+						<div style={ fmt.Sprintf("font-size: 48px; font-weight: 700; color: var(--%s)", func() string {
+							if summary.RetentionPct >= 85 { return "green" }
+							if summary.RetentionPct >= 70 { return "yellow" }
+							return "red"
+						}()) }>{ fmt.Sprintf("%.0f%%", summary.RetentionPct) }</div>
+						<div style="font-size: 13px; color: var(--text-muted); margin-top: 4px">
+							30-day success rate ({ fmt.Sprintf("%d", summary.ReviewCount) } reviews)
+						</div>
+						<div style="margin-top: 12px">
+							@ProgressBar(summary.RetentionPct, func() string {
+								if summary.RetentionPct >= 85 { return "green" }
+								if summary.RetentionPct >= 70 { return "yellow" }
+								return "red"
+							}())
+						</div>
+						<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px">Target: 90%</div>
+					</div>
+				} else {
+					<div class="empty-state" style="margin-top: 12px">No reviews in the last 30 days</div>
+				}
+				@LearnMore("What is retention?", "Retention is your 30-day quiz success rate. FSRS targets 90% recall — if retention drops below this, topics will be scheduled more frequently to keep your memory strong. Higher retention means your reviews are well-timed.")
+			</div>
+		</div>
+
+		<!-- Due Today + Review Forecast -->
+		<div class="grid grid-2" style="margin-top: 16px">
+			<div class="card">
+				<h3>Due Today</h3>
+				if len(summary.DueTopics) == 0 {
+					<div class="empty-state" style="margin-top: 12px">
+						No topics due right now. Great job!
+					</div>
+				} else {
+					<div style="margin-top: 8px">
+						for i, t := range summary.DueTopics {
+							if i < 8 {
+								<div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border)">
+									<div>
+										<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.TopicID)) } style="font-size: 13px">
+											{ t.TopicName }
+										</a>
+										<span style="font-size: 11px; color: var(--text-muted); margin-left: 4px">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
+									</div>
+									<div style="display: flex; align-items: center; gap: 8px">
+										<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
+										@StrengthBadge(t.StrengthLabel)
+									</div>
+								</div>
+							}
+						}
+						if len(summary.DueTopics) > 8 {
+							<div style="text-align: center; padding: 8px; color: var(--text-muted); font-size: 12px">
+								...and { fmt.Sprintf("%d", len(summary.DueTopics)-8) } more
+							</div>
+						}
+					</div>
+				}
+			</div>
+			<div class="card">
+				<h3>Review Forecast (30 days)</h3>
+				if len(summary.Forecast) > 0 {
+					<div class="chart-container" data-chart={ forecastChartJSON(summary.Forecast) }>
+						<canvas></canvas>
+					</div>
+				} else {
+					<div class="empty-state" style="margin-top: 12px">No forecast data yet</div>
+				}
+				@LearnMore("What is the forecast?", "The review forecast predicts how many topics will be due each day over the next 30 days. Plan your study time around spike days. Green (1-3), Yellow (4-8), Red (9+) topics per day.")
+			</div>
 		</div>
 
 		<!-- Charts Row -->
 		<div class="grid grid-2" style="margin-top: 16px">
-			<div class="card" id="topic-coverage" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="none">
+			<div class="card" id="topic-coverage">
 				<h3>Topic Coverage</h3>
 				if summary.Stats.TotalTopics > 0 {
 					<div class="chart-container" data-chart={ topicCoverageChartJSON(summary.Stats.TopicsSeen, summary.Stats.TotalTopics) }>
@@ -23,7 +146,7 @@ templ Dashboard(summary DashboardSummary) {
 					<div class="empty-state">No topics loaded</div>
 				}
 			</div>
-			<div class="card" id="chapter-bars" hx-get="/partials/chapters" hx-trigger="every 60s" hx-swap="innerHTML">
+			<div class="card" id="chapter-bars">
 				<h3>Chapter Progress</h3>
 				if len(summary.Chapters) > 0 {
 					<div class="chart-container" data-chart={ chapterProgressChartJSON(summary.Chapters) }>
@@ -38,7 +161,7 @@ templ Dashboard(summary DashboardSummary) {
 		<!-- Activity Heatmap -->
 		<div class="section" style="margin-top: 16px">
 			<div class="card" id="heatmap-section" hx-get="/partials/heatmap" hx-trigger="every 60s" hx-swap="innerHTML">
-				@Heatmap(summary.Activity)
+				@Heatmap(summary.Activity, summary.Stats.Streak)
 			</div>
 		</div>
 
@@ -88,8 +211,15 @@ templ StatsCards(stats TotalStats) {
 	</div>
 }
 
-templ Heatmap(activity []ActivityDay) {
-	<h3>Activity (90 days)</h3>
+templ Heatmap(activity []ActivityDay, streak int) {
+	<div style="display: flex; justify-content: space-between; align-items: center">
+		<h3>Activity (90 days)</h3>
+		if streak > 0 {
+			<span style="font-size: 13px; color: var(--orange)">
+				{ fmt.Sprintf("🔥 %d day streak", streak) }
+			</span>
+		}
+	</div>
 	if len(activity) == 0 {
 		<div class="empty-state" style="margin-top: 12px">No activity yet</div>
 	} else {
@@ -99,6 +229,7 @@ templ Heatmap(activity []ActivityDay) {
 			}
 		</div>
 	}
+	@LearnMore("Why track activity?", "Consistent daily review builds memory better than cramming. Even 10 minutes daily is effective. The heatmap shows your study consistency over the past 90 days.")
 }
 
 templ WeeklyQuizCard(wq WeeklyQuizSummary) {

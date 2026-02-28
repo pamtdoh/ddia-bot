@@ -10,58 +10,111 @@ templ TopicDetailPage(view TopicDetailView) {
 
 		<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px">
 			<h1 class="page-title" style="margin-bottom: 0">{ view.Topic.Name }</h1>
-			@StatusBadge(view.Topic.StatusLabel)
+			@StrengthBadge(view.Topic.StrengthLabel)
+			@CardStateBadge(view.Topic.CardState)
 		</div>
 
-		<!-- Stats -->
+		<!-- FSRS Stats -->
 		<div class="grid grid-4">
 			<div class="card">
-				<h3>Chapter</h3>
-				<div class="value">{ fmt.Sprintf("%d", view.Topic.Chapter) }</div>
-			</div>
-			<div class="card">
-				<h3>Times Seen</h3>
-				<div class="value">{ fmt.Sprintf("%d", view.Topic.TimesSeen) }</div>
-			</div>
-			<div class="card">
-				<h3>Quiz Accuracy</h3>
-				<div class="value">
-					if view.Topic.QuizTotal > 0 {
-						{ fmt.Sprintf("%.0f%%", float64(view.Topic.QuizCorrect)/float64(view.Topic.QuizTotal)*100) }
+				<h3>Stability</h3>
+				<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
+					switch view.Topic.StrengthLabel {
+					case "critical": return "red"
+					case "weak": return "orange"
+					case "moderate": return "yellow"
+					case "strong": return "green"
+					default: return "text-muted"
+					}
+				}()) }>
+					if view.Topic.Stability > 0 {
+						{ fmt.Sprintf("%.1f", view.Topic.Stability) }
+						<span style="font-size: 14px; color: var(--text-muted)">days</span>
 					} else {
 						—
 					}
 				</div>
-				<div class="subtitle">{ fmt.Sprintf("%d/%d correct", view.Topic.QuizCorrect, view.Topic.QuizTotal) }</div>
+				<div class="subtitle">days until recall drops to 90%</div>
 			</div>
 			<div class="card">
-				<h3>SR Weight</h3>
-				<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
-					if view.Topic.SRWeight >= 3.0 { return "red" }
-					if view.Topic.SRWeight >= 1.5 { return "yellow" }
-					return "green"
-				}()) }>{ fmt.Sprintf("%.1f", view.Topic.SRWeight) }</div>
-			</div>
-		</div>
-
-		<!-- Section Reference -->
-		if view.Topic.SectionStart != "" {
-		<div class="section" style="margin-top: 16px">
-			<div class="card">
-				<h3>Book Reference</h3>
-				<p style="margin-top: 8px">
-					<strong>Section:</strong> { view.Topic.SectionStart }
-					if view.Topic.SectionEnd != "" {
-						{ " → " + view.Topic.SectionEnd }
+				<h3>Difficulty</h3>
+				<div class="value">
+					if view.Topic.Difficulty > 0 {
+						{ fmt.Sprintf("%.1f", view.Topic.Difficulty) }
+					} else {
+						—
 					}
-				</p>
-				if view.Topic.LastSeen != nil {
-					<p style="margin-top: 4px; color: var(--text-muted); font-size: 13px">
-						Last seen: { *view.Topic.LastSeen }
-					</p>
+				</div>
+				<div class="subtitle">how hard to increase stability</div>
+			</div>
+			<div class="card">
+				<h3>Reviews</h3>
+				<div class="value">{ fmt.Sprintf("%d", view.Topic.Reps) }</div>
+				<div class="subtitle">{ fmt.Sprintf("%d lapses", view.Topic.Lapses) }</div>
+			</div>
+			<div class="card">
+				<h3>Last Rating</h3>
+				<div class="value">
+					@RatingBadge(view.Topic.LastRating)
+				</div>
+				if view.Topic.QuizTotal > 0 {
+					<div class="subtitle">{ fmt.Sprintf("%d/%d correct (%.0f%%)", view.Topic.QuizCorrect, view.Topic.QuizTotal, float64(view.Topic.QuizCorrect)/float64(view.Topic.QuizTotal)*100) }</div>
 				}
 			</div>
 		</div>
+
+		<!-- Due & Chapter Info -->
+		<div class="grid grid-2" style="margin-top: 16px">
+			<div class="card">
+				<h3>Schedule</h3>
+				<div style="margin-top: 8px">
+					<p>
+						<strong>Due:</strong>
+						if view.Topic.Due != nil {
+							{ *view.Topic.Due }
+						} else {
+							<span style="color: var(--text-muted)">Not scheduled</span>
+						}
+					</p>
+					<p style="margin-top: 4px">
+						<strong>Interval:</strong> { fmt.Sprintf("%d days", view.Topic.ScheduledDays) }
+					</p>
+					<p style="margin-top: 4px">
+						<strong>Times Seen:</strong> { fmt.Sprintf("%d", view.Topic.TimesSeen) }
+					</p>
+					if view.Topic.LastSeen != nil {
+						<p style="margin-top: 4px; color: var(--text-muted); font-size: 13px">
+							Last seen: { *view.Topic.LastSeen }
+						</p>
+					}
+				</div>
+			</div>
+			if view.Topic.SectionStart != "" {
+				<div class="card">
+					<h3>Book Reference</h3>
+					<p style="margin-top: 8px">
+						<strong>Chapter:</strong> { fmt.Sprintf("%d", view.Topic.Chapter) }
+					</p>
+					<p style="margin-top: 4px">
+						<strong>Section:</strong> { view.Topic.SectionStart }
+						if view.Topic.SectionEnd != "" {
+							{ " → " + view.Topic.SectionEnd }
+						}
+					</p>
+				</div>
+			}
+		</div>
+
+		<!-- Rating Trajectory Chart -->
+		if len(view.Quizzes) > 1 {
+			<div class="section" style="margin-top: 16px">
+				<div class="card">
+					<h3>Rating Trajectory</h3>
+					<div class="chart-container" data-chart={ ratingChartJSON(view.Quizzes) }>
+						<canvas></canvas>
+					</div>
+				</div>
+			</div>
 		}
 
 		<!-- Related Topics -->
@@ -75,34 +128,57 @@ templ TopicDetailPage(view TopicDetailView) {
 								<strong>{ rel.Name }</strong>
 							</a>
 							<div class="subtitle">Ch { fmt.Sprintf("%d", rel.Chapter) }</div>
-							<div style="margin-top: 8px">@StatusBadge(rel.StatusLabel)</div>
+							<div style="margin-top: 8px; display: flex; gap: 6px">
+								@StrengthBadge(rel.StrengthLabel)
+								if rel.Stability > 0 {
+									<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", rel.Stability) }</span>
+								}
+							</div>
 						</div>
 					}
 				</div>
 			</div>
 		}
 
-		<!-- Quiz History -->
+		<!-- Review History -->
 		<div class="section" style="margin-top: 16px">
-			<h2 class="section-title">Quiz History</h2>
+			<h2 class="section-title">Review History</h2>
 			<div class="card">
 				if len(view.Quizzes) == 0 {
-					<p style="color: var(--text-muted)">No quizzes yet for this topic.</p>
+					<p style="color: var(--text-muted)">No reviews yet for this topic.</p>
 				} else {
 					<table>
 						<thead>
 							<tr>
-								<th>Question</th>
-								<th>Result</th>
+								<th>Question / Prompt</th>
+								<th>Rating</th>
 								<th>Date</th>
 							</tr>
 						</thead>
 						<tbody>
 							for _, q := range view.Quizzes {
 								<tr>
-									<td>{ truncateStr(q.Question, 100) }</td>
-									<td>@QuizResultBadge(q.Correct)</td>
-									<td style="color: var(--text-muted); font-size: 12px">{ q.Timestamp }</td>
+									<td>
+										<details>
+											<summary style="cursor: pointer; font-size: 13px">{ truncateStr(q.Question, 80) }</summary>
+											<div style="padding: 8px; margin-top: 4px; background: var(--surface-2); border-radius: 4px; font-size: 12px">
+												if q.UserAnswer != "" {
+													<p><strong>Recalled:</strong> { truncateStr(q.UserAnswer, 300) }</p>
+												}
+												if q.AIFeedback != "" {
+													<p style="margin-top: 4px"><strong>Feedback:</strong> { truncateStr(q.AIFeedback, 300) }</p>
+												}
+											</div>
+										</details>
+									</td>
+									<td>
+										if q.Rating > 0 {
+											@RatingBadge(q.Rating)
+										} else {
+											@QuizResultBadge(q.Correct)
+										}
+									</td>
+									<td style="color: var(--text-muted); font-size: 12px; white-space: nowrap">{ q.Timestamp }</td>
 								</tr>
 							}
 						</tbody>

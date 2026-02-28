@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -79,12 +80,14 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 		b.handleCard(msg.Chat.ID)
 	case strings.HasPrefix(text, "/review"):
 		b.handleReview(msg.Chat.ID, text)
-	case text == "/stop":
+	case text == "/stop" || text == "/done":
 		b.handleStop(msg.Chat.ID)
 	case text == "/backup":
 		b.handleBackup(msg.Chat.ID)
 	case text == "/export" || strings.EqualFold(text, "export"):
 		b.handleExport(msg.Chat.ID)
+	case text == "/status":
+		b.handleStatus(msg.Chat.ID)
 	default:
 		b.handleConversation(msg.Chat.ID, text)
 	}
@@ -93,25 +96,34 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 func (b *Bot) helpText() string {
 	help := `*DDIA Study Companion*
 
-I help you study Designing Data-Intensive Applications through concept cards, quizzes, and interactive discussion.
+I help you study Designing Data-Intensive Applications through concept cards, conversational reviews, and interactive discussion.
 
 *Commands:*
 /card — Get a concept card on a topic now
-/review — Start an interactive quiz session
-/stop — End current quiz session
+/review — Start a review session (describe your recall, I'll evaluate)
+/review 5 — Limit to 5 topics
+/review ch7 — Focus on Chapter 7
+/stop — End current session with summary
+/status — See your FSRS study metrics
 /export — Export study data as CSV
 /backup — Get a database backup file
 /help — Show this help message
 
+*During a review session:*
+• Describe what you remember in your own words
+• I'll evaluate your recall and assign a rating (Again/Hard/Good/Easy)
+• Say "hint" for progressive hints (caps max rating)
+• Say "skip" to move to next topic without recording
+• Say "postpone" to reschedule a topic to tomorrow
+• Say "undo" to reverse the last review rating
+• Say "actually that was easy/hard/good/again" to override
+• Say "challenge me" for a speed round
+• Say "done" or "stop" to end with a summary
+
 *Just talk to me:*
 • Ask about any DDIA topic and I'll explain it using the book
-• Say "quiz me on replication" to start a targeted quiz
 • Discuss trade-offs between approaches
-• Ask me to compare concepts across chapters
-
-*Automated:*
-• Daily concept card at your configured hour
-• Weekly quiz every Sunday`
+• Ask me to compare concepts across chapters`
 
 	if b.webBaseURL != "" {
 		help += fmt.Sprintf("\n\n*Dashboard:* %s", b.webBaseURL)
@@ -149,11 +161,93 @@ Also mark the topic as seen: %s %s mark-seen %s`,
 }
 
 func (b *Bot) handleReview(chatID int64, text string) {
-	b.handleConversation(chatID, "Start a quiz session. Pick topics that need the most review based on SR weights. Ask me one question at a time and wait for my answer before proceeding.")
+	// Parse optional arguments: /review [N] [chN]
+	parts := strings.Fields(text)
+	limitStr := ""
+	chapterStr := ""
+	for _, p := range parts[1:] {
+		if n, err := strconv.Atoi(p); err == nil && n > 0 {
+			limitStr = fmt.Sprintf(" Limit to %d topics.", n)
+		} else if strings.HasPrefix(strings.ToLower(p), "ch") {
+			chNum := strings.TrimPrefix(strings.ToLower(p), "ch")
+			if _, err := strconv.Atoi(chNum); err == nil {
+				chapterStr = fmt.Sprintf(" Focus only on Chapter %s topics.", chNum)
+			}
+		}
+	}
+
+	// Build FSRS-aware review instruction
+	dueTopics, _ := PickDueTopics(b.db)
+	dueCount := len(dueTopics)
+
+	var criticalCount int
+	for _, t := range dueTopics {
+		if t.StrengthLabel == "critical" {
+			criticalCount++
+		}
+	}
+
+	instruction := fmt.Sprintf(`Start a conversational review session.%s%s
+
+FSRS Context:
+- %d topics are due for review right now
+- %d are Critical (stability < 3 days — at risk of being forgotten)
+
+Pick the most urgent due topics (Critical first, then Weak). For each topic:
+1. Present the topic with its FSRS context (strength, stability, times reviewed)
+2. Use FREE RECALL for topics seen < 5 times: "Tell me what you remember about [Topic]"
+3. Use TARGETED QUESTIONS for well-studied topics (5+ reviews): ask deeper trade-off/scenario questions
+4. Wait for the user's response — do NOT proceed until they answer
+5. Evaluate their recall depth and assign a rating
+6. Show what was missed + a deeper insight from the book
+7. Record the review using the dbhelper commands`, limitStr, chapterStr, dueCount, criticalCount)
+
+	b.handleConversation(chatID, instruction)
 }
 
 func (b *Bot) handleStop(chatID int64) {
-	b.sendMessage(chatID, "Quiz session ended. Great study session!")
+	b.handleConversation(chatID, `The user wants to end the review session. Generate a session summary including:
+- Number of topics reviewed
+- Rating breakdown (how many Again/Hard/Good/Easy)
+- Any strength transitions (topics that moved between Critical/Weak/Moderate/Strong)
+- Stability changes for reviewed topics
+- A brief encouraging note about their progress`)
+}
+
+func (b *Bot) handleStatus(chatID int64) {
+	mastery := b.db.GetMasteryScore()
+	dist := b.db.GetStrengthDistribution()
+	retention, reviewCount := b.db.GetRetentionRate()
+	dueTopics := b.db.GetDueTopics()
+	stats := b.db.GetTotalStats()
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("*DDIA Mastery Score: %.0f/100*\n", mastery.Overall))
+	sb.WriteString(fmt.Sprintf("Coverage: %.0f%% | Strength: %.0f%% | Retention: %.0f%% | Recency: %.0f%%\n\n", mastery.Coverage, mastery.Strength, mastery.Retention, mastery.Recency))
+
+	sb.WriteString("*Strength Distribution:*\n")
+	sb.WriteString(fmt.Sprintf("• Critical: %d | Weak: %d | Moderate: %d | Strong: %d | New: %d\n\n", dist.Critical, dist.Weak, dist.Moderate, dist.Strong, dist.New))
+
+	if reviewCount > 0 {
+		sb.WriteString(fmt.Sprintf("*30-Day Retention:* %.0f%% (target: 90%%, %d reviews)\n\n", retention, reviewCount))
+	}
+
+	sb.WriteString(fmt.Sprintf("*Streak:* %d days | *Topics seen:* %d/%d\n\n", stats.Streak, stats.TopicsSeen, stats.TotalTopics))
+
+	if len(dueTopics) > 0 {
+		sb.WriteString(fmt.Sprintf("*Due Now:* %d topics\n", len(dueTopics)))
+		for i, t := range dueTopics {
+			if i >= 5 {
+				sb.WriteString(fmt.Sprintf("  ...and %d more\n", len(dueTopics)-5))
+				break
+			}
+			sb.WriteString(fmt.Sprintf("  • %s (Ch%d, %s, %.0fd stability)\n", t.TopicName, t.Chapter, t.StrengthLabel, t.Stability))
+		}
+	} else {
+		sb.WriteString("*No topics due right now.* Great job staying on top of reviews!")
+	}
+
+	b.sendMessage(chatID, sb.String())
 }
 
 func (b *Bot) handleBackup(chatID int64) {
@@ -181,7 +275,7 @@ func (b *Bot) handleExport(chatID int64) {
 	defer os.Remove(tmpFile.Name())
 
 	w := csv.NewWriter(tmpFile)
-	w.Write([]string{"Topic ID", "Name", "Chapter", "Times Seen", "Quiz Correct", "Quiz Total", "Accuracy", "SR Weight", "Status", "Last Seen"})
+	w.Write([]string{"Topic ID", "Name", "Chapter", "Times Seen", "Quiz Correct", "Quiz Total", "Accuracy", "Stability", "Difficulty", "Strength", "Card State", "Due", "Status", "Last Seen"})
 	for _, t := range topics {
 		accuracy := ""
 		if t.QuizTotal > 0 {
@@ -191,11 +285,22 @@ func (b *Bot) handleExport(chatID int64) {
 		if t.LastSeen != nil {
 			lastSeen = *t.LastSeen
 		}
+		dueStr := ""
+		if t.Due != nil {
+			dueStr = *t.Due
+		}
+		stateLabels := []string{"New", "Learning", "Review", "Relearning"}
+		stateLabel := "New"
+		if t.CardState >= 0 && t.CardState < len(stateLabels) {
+			stateLabel = stateLabels[t.CardState]
+		}
 		w.Write([]string{
 			t.ID, t.Name, fmt.Sprintf("%d", t.Chapter),
 			fmt.Sprintf("%d", t.TimesSeen),
 			fmt.Sprintf("%d", t.QuizCorrect), fmt.Sprintf("%d", t.QuizTotal),
-			accuracy, fmt.Sprintf("%.2f", t.SRWeight),
+			accuracy, fmt.Sprintf("%.1f", t.Stability),
+			fmt.Sprintf("%.2f", t.Difficulty),
+			t.StrengthLabel, stateLabel, dueStr,
 			t.StatusLabel, lastSeen,
 		})
 	}

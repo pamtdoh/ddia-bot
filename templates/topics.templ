@@ -59,16 +59,17 @@ templ TopicsTable(topics []TopicWithState) {
 			<tr>
 				<th>Topic</th>
 				<th>Chapter</th>
+				<th>Stability</th>
+				<th>Strength</th>
+				<th>State</th>
+				<th>Due</th>
 				<th>Times Seen</th>
-				<th>Accuracy</th>
-				<th>SR Weight</th>
-				<th>Status</th>
 			</tr>
 		</thead>
 		<tbody>
 			if len(topics) == 0 {
 				<tr>
-					<td colspan="6" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
+					<td colspan="7" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
 				</tr>
 			}
 			for _, t := range topics {
@@ -77,16 +78,23 @@ templ TopicsTable(topics []TopicWithState) {
 						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.ID)) }>{ t.Name }</a>
 					</td>
 					<td>{ fmt.Sprintf("Ch %d", t.Chapter) }</td>
-					<td>{ fmt.Sprintf("%d", t.TimesSeen) }</td>
 					<td>
-						if t.QuizTotal > 0 {
-							{ fmt.Sprintf("%.0f%%", float64(t.QuizCorrect)/float64(t.QuizTotal)*100) }
+						if t.Stability > 0 {
+							{ fmt.Sprintf("%.0fd", t.Stability) }
 						} else {
 							<span style="color: var(--text-muted)">—</span>
 						}
 					</td>
-					<td>{ fmt.Sprintf("%.1f", t.SRWeight) }</td>
-					<td>@StatusBadge(t.StatusLabel)</td>
+					<td>@StrengthBadge(t.StrengthLabel)</td>
+					<td>@CardStateBadge(t.CardState)</td>
+					<td style="font-size: 12px; color: var(--text-muted)">
+						if t.Due != nil {
+							{ *t.Due }
+						} else {
+							<span>—</span>
+						}
+					</td>
+					<td>{ fmt.Sprintf("%d", t.TimesSeen) }</td>
 				</tr>
 			}
 		</tbody>

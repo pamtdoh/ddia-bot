@@ -5,6 +5,7 @@ go 1.24.6
 require (
 	github.com/a-h/templ v0.3.977
 	github.com/go-telegram-bot-api/telegram-bot-api/v5 v5.5.1
+	github.com/open-spaced-repetition/go-fsrs/v3 v3.3.1
 	github.com/robfig/cron/v3 v3.0.1
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.46.1

@@ -114,6 +114,16 @@ templ Layout(title, activePage string) {
 				.badge-learning { background: #d2992233; color: var(--yellow); }
 				.badge-needs-review { background: #f8514933; color: var(--red); }
 				.badge-solid { background: #3fb95033; color: var(--green); }
+				/* FSRS Strength badges */
+				.badge-critical { background: #f8514933; color: var(--red); }
+				.badge-weak { background: #e3b34133; color: var(--orange); }
+				.badge-moderate { background: #d2992233; color: var(--yellow); }
+				.badge-strong { background: #3fb95033; color: var(--green); }
+				/* FSRS Rating badges */
+				.badge-again { background: #f8514933; color: var(--red); }
+				.badge-hard { background: #e3b34133; color: var(--orange); }
+				.badge-good { background: #d2992233; color: var(--yellow); }
+				.badge-easy { background: #3fb95033; color: var(--green); }
 				table {
 					width: 100%;
 					border-collapse: collapse;
@@ -239,6 +249,37 @@ templ Layout(title, activePage string) {
 				}
 				.quiz-correct { color: var(--green); }
 				.quiz-incorrect { color: var(--red); }
+				/* Learn More - WHOOP-inspired progressive disclosure */
+				.learn-more {
+					margin-top: 12px;
+					border-top: 1px solid var(--border);
+					padding-top: 8px;
+				}
+				.learn-more-toggle {
+					font-size: 12px;
+					color: var(--accent);
+					cursor: pointer;
+					list-style: none;
+					user-select: none;
+				}
+				.learn-more-toggle::-webkit-details-marker { display: none; }
+				.learn-more-toggle:hover { text-decoration: underline; }
+				.learn-more-content {
+					font-size: 12px;
+					color: var(--text-muted);
+					margin-top: 8px;
+					line-height: 1.6;
+					padding: 8px 12px;
+					background: var(--surface-2);
+					border-radius: 6px;
+				}
+				/* Mastery card */
+				.mastery-card {
+					margin-bottom: 0;
+				}
+				details summary {
+					cursor: pointer;
+				}
 			</style>
 		</head>
 		<body>

@@ -26,14 +26,19 @@ templ ChaptersPage(chapters []ChapterProgress) {
 						return float64(ch.Seen) / float64(ch.Total) * 100
 					}(), "green")
 
-					<!-- Topic list -->
+					<!-- Topic list with strength badges -->
 					<div style="margin-top: 12px">
 						for _, t := range ch.Topics {
 							<div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border)">
 								<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.ID)) } style="font-size: 13px">
 									{ t.Name }
 								</a>
-								@StatusBadge(t.StatusLabel)
+								<div style="display: flex; align-items: center; gap: 6px">
+									if t.Stability > 0 {
+										<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
+									}
+									@StrengthBadge(t.StrengthLabel)
+								</div>
 							</div>
 						}
 					</div>

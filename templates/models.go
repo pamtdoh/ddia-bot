@@ -30,14 +30,25 @@ type TopicWithState struct {
 	RelatedTopics []string
 	SortOrder     int
 	// State
-	TopicID     string
-	LastSeen    *string
-	TimesSeen   int
-	LastQuiz    *string
-	QuizCorrect int
-	QuizTotal   int
-	SRWeight    float64
-	StatusLabel string
+	TopicID       string
+	LastSeen      *string
+	TimesSeen     int
+	LastQuiz      *string
+	QuizCorrect   int
+	QuizTotal     int
+	SRWeight      float64
+	StatusLabel   string
+	// FSRS fields
+	CardState     int     // 0=New, 1=Learning, 2=Review, 3=Relearning
+	Stability     float64 // days until recall drops to 90%
+	Difficulty    float64 // 0-10
+	Due           *string
+	Reps          int
+	Lapses        int
+	LastRating    int // 1-4: Again/Hard/Good/Easy
+	ElapsedDays   int
+	ScheduledDays int
+	StrengthLabel string // new/critical/weak/moderate/strong
 }
 
 type QuizLogEntry struct {
@@ -46,6 +57,7 @@ type QuizLogEntry struct {
 	Question   string
 	UserAnswer string
 	Correct    bool
+	Rating     int // FSRS rating 1-4
 	AIFeedback string
 	Timestamp  string
 	TopicName  string
@@ -70,14 +82,53 @@ type WeeklyQuizSummary struct {
 	TopicsCovered   int
 }
 
+// FSRS-specific view models
+
+type MasteryScore struct {
+	Overall    float64 // 0-100 composite
+	Coverage   float64 // %
+	Strength   float64 // %
+	Retention  float64 // %
+	Recency    float64 // %
+	ColorClass string  // "red", "yellow", "green"
+}
+
+type StrengthDistribution struct {
+	New      int
+	Critical int
+	Weak     int
+	Moderate int
+	Strong   int
+}
+
+type ReviewForecastDay struct {
+	Date       string
+	Count      int
+	ColorClass string // "green", "yellow", "red"
+}
+
+type DueTopicSummary struct {
+	TopicID       string
+	TopicName     string
+	Chapter       int
+	StrengthLabel string
+	Stability     float64
+}
+
 // View models
 
 type DashboardSummary struct {
-	Stats       TotalStats
-	Chapters    []ChapterProgress
-	Activity    []ActivityDay
-	Cards       []DailyCard
-	WeeklyQuiz  WeeklyQuizSummary
+	Stats        TotalStats
+	Chapters     []ChapterProgress
+	Activity     []ActivityDay
+	Cards        []DailyCard
+	WeeklyQuiz   WeeklyQuizSummary
+	Mastery      MasteryScore
+	Strength     StrengthDistribution
+	Forecast     []ReviewForecastDay
+	DueTopics    []DueTopicSummary
+	RetentionPct float64
+	ReviewCount  int
 }
 
 type TopicsPageView struct {

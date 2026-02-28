@@ -64,7 +64,8 @@ func StartWeb(db *DB, port string) {
 
 	mux.HandleFunc("GET /partials/heatmap", func(w http.ResponseWriter, r *http.Request) {
 		activity := convertActivity(db.GetActivityHeatmap(90))
-		templates.Heatmap(activity).Render(r.Context(), w)
+		stats := db.GetTotalStats()
+		templates.Heatmap(activity, stats.Streak).Render(r.Context(), w)
 	})
 
 	mux.HandleFunc("GET /partials/recent-cards", func(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +124,17 @@ func convertTopic(t TopicWithState) templates.TopicWithState {
 		QuizTotal:     t.QuizTotal,
 		SRWeight:      t.SRWeight,
 		StatusLabel:   t.StatusLabel,
+		// FSRS fields
+		CardState:     t.CardState,
+		Stability:     t.Stability,
+		Difficulty:    t.Difficulty,
+		Due:           t.TopicState.Due,
+		Reps:          t.Reps,
+		Lapses:        t.Lapses,
+		LastRating:    t.LastRating,
+		ElapsedDays:   t.ElapsedDays,
+		ScheduledDays: t.ScheduledDays,
+		StrengthLabel: t.StrengthLabel,
 	}
 }
 
@@ -178,6 +190,7 @@ func convertQuiz(q QuizLogEntry) templates.QuizLogEntry {
 		Question:   q.Question,
 		UserAnswer: q.UserAnswer,
 		Correct:    q.Correct,
+		Rating:     q.Rating,
 		AIFeedback: q.AIFeedback,
 		Timestamp:  q.Timestamp,
 		TopicName:  q.TopicName,
@@ -208,16 +221,71 @@ func convertActivity(activity []ActivityDay) []templates.ActivityDay {
 	return result
 }
 
+func convertMastery(m MasteryScore) templates.MasteryScore {
+	return templates.MasteryScore{
+		Overall:    m.Overall,
+		Coverage:   m.Coverage,
+		Strength:   m.Strength,
+		Retention:  m.Retention,
+		Recency:    m.Recency,
+		ColorClass: m.ColorClass,
+	}
+}
+
+func convertStrengthDist(d StrengthDistribution) templates.StrengthDistribution {
+	return templates.StrengthDistribution{
+		New:      d.New,
+		Critical: d.Critical,
+		Weak:     d.Weak,
+		Moderate: d.Moderate,
+		Strong:   d.Strong,
+	}
+}
+
+func convertForecast(forecast []ReviewForecastDay) []templates.ReviewForecastDay {
+	result := make([]templates.ReviewForecastDay, len(forecast))
+	for i, d := range forecast {
+		result[i] = templates.ReviewForecastDay{
+			Date:       d.Date,
+			Count:      d.Count,
+			ColorClass: d.ColorClass,
+		}
+	}
+	return result
+}
+
+func convertDueTopics(topics []DueTopicSummary) []templates.DueTopicSummary {
+	result := make([]templates.DueTopicSummary, len(topics))
+	for i, t := range topics {
+		result[i] = templates.DueTopicSummary{
+			TopicID:       t.TopicID,
+			TopicName:     t.TopicName,
+			Chapter:       t.Chapter,
+			StrengthLabel: t.StrengthLabel,
+			Stability:     t.Stability,
+		}
+	}
+	return result
+}
+
 // View builders
 
 func buildDashboardSummary(db *DB) templates.DashboardSummary {
 	cards, _ := db.GetRecentCards(5)
+	retentionPct, reviewCount := db.GetRetentionRate()
+
 	return templates.DashboardSummary{
-		Stats:      convertStats(db.GetTotalStats()),
-		Chapters:   convertChapters(db.GetChapterProgress()),
-		Activity:   convertActivity(db.GetActivityHeatmap(90)),
-		Cards:      convertCards(cards),
-		WeeklyQuiz: convertWeeklyQuiz(db.GetWeeklyQuizSummary()),
+		Stats:        convertStats(db.GetTotalStats()),
+		Chapters:     convertChapters(db.GetChapterProgress()),
+		Activity:     convertActivity(db.GetActivityHeatmap(90)),
+		Cards:        convertCards(cards),
+		WeeklyQuiz:   convertWeeklyQuiz(db.GetWeeklyQuizSummary()),
+		Mastery:      convertMastery(db.GetMasteryScore()),
+		Strength:     convertStrengthDist(db.GetStrengthDistribution()),
+		Forecast:     convertForecast(db.GetReviewForecast()),
+		DueTopics:    convertDueTopics(db.GetDueTopics()),
+		RetentionPct: retentionPct,
+		ReviewCount:  reviewCount,
 	}
 }
 

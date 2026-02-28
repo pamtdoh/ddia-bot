@@ -19,13 +19,69 @@ templ StatusBadge(status string) {
 	}
 }
 
-// QuizResultBadge renders correct/incorrect indicators.
+// StrengthBadge renders a strength classification badge based on FSRS stability.
+templ StrengthBadge(strength string) {
+	switch strength {
+		case "new":
+			<span class="badge badge-unseen">New</span>
+		case "critical":
+			<span class="badge badge-critical">Critical</span>
+		case "weak":
+			<span class="badge badge-weak">Weak</span>
+		case "moderate":
+			<span class="badge badge-moderate">Moderate</span>
+		case "strong":
+			<span class="badge badge-strong">Strong</span>
+	}
+}
+
+// RatingBadge renders an FSRS rating badge (1-4).
+templ RatingBadge(rating int) {
+	switch rating {
+		case 1:
+			<span class="badge badge-again">Again</span>
+		case 2:
+			<span class="badge badge-hard">Hard</span>
+		case 3:
+			<span class="badge badge-good">Good</span>
+		case 4:
+			<span class="badge badge-easy">Easy</span>
+		default:
+			<span class="badge badge-unseen">—</span>
+	}
+}
+
+// QuizResultBadge renders correct/incorrect or rating indicators.
 templ QuizResultBadge(correct bool) {
 	if correct {
 		<span class="quiz-result quiz-correct">Correct</span>
 	} else {
 		<span class="quiz-result quiz-incorrect">Incorrect</span>
 	}
+}
+
+// CardStateBadge renders the FSRS card state.
+templ CardStateBadge(state int) {
+	switch state {
+		case 0:
+			<span class="badge badge-unseen">New</span>
+		case 1:
+			<span class="badge badge-learning">Learning</span>
+		case 2:
+			<span class="badge badge-solid">Review</span>
+		case 3:
+			<span class="badge badge-needs-review">Relearning</span>
+	}
+}
+
+// LearnMore renders a collapsible "Learn More" section (WHOOP-inspired progressive disclosure).
+templ LearnMore(title, content string) {
+	<details class="learn-more">
+		<summary class="learn-more-toggle">{ title } ▾</summary>
+		<div class="learn-more-content">
+			{ content }
+		</div>
+	</details>
 }
 
 // ProgressBar renders a percentage progress bar.
@@ -95,6 +151,136 @@ func chapterProgressChartJSON(chapters []ChapterProgress) string {
 			},
 			"plugins": map[string]any{
 				"legend": map[string]any{"labels": map[string]any{"color": "#8b949e"}},
+			},
+		},
+	}
+	b, _ := json.Marshal(config)
+	return string(b)
+}
+
+func strengthChartJSON(dist StrengthDistribution) string {
+	config := map[string]any{
+		"type": "doughnut",
+		"data": map[string]any{
+			"labels": []string{"Critical", "Weak", "Moderate", "Strong", "New"},
+			"datasets": []map[string]any{{
+				"data":            []int{dist.Critical, dist.Weak, dist.Moderate, dist.Strong, dist.New},
+				"backgroundColor": []string{"#f85149", "#e3b341", "#d29922", "#3fb950", "#30363d"},
+				"borderWidth":     0,
+			}},
+		},
+		"options": map[string]any{
+			"responsive":          true,
+			"maintainAspectRatio": false,
+			"plugins": map[string]any{
+				"legend": map[string]any{"display": false},
+			},
+		},
+	}
+	b, _ := json.Marshal(config)
+	return string(b)
+}
+
+func forecastChartJSON(forecast []ReviewForecastDay) string {
+	var labels []string
+	var data []int
+	var colors []string
+	colorMap := map[string]string{
+		"green":  "#3fb950",
+		"yellow": "#d29922",
+		"red":    "#f85149",
+	}
+	for _, d := range forecast {
+		labels = append(labels, d.Date[5:]) // "MM-DD"
+		data = append(data, d.Count)
+		c := colorMap[d.ColorClass]
+		if c == "" {
+			c = "#3fb950"
+		}
+		colors = append(colors, c)
+	}
+	config := map[string]any{
+		"type": "bar",
+		"data": map[string]any{
+			"labels": labels,
+			"datasets": []map[string]any{{
+				"label":           "Reviews Due",
+				"data":            data,
+				"backgroundColor": colors,
+				"borderWidth":     0,
+			}},
+		},
+		"options": map[string]any{
+			"responsive": true, "maintainAspectRatio": false,
+			"scales": map[string]any{
+				"x": map[string]any{"ticks": map[string]any{"color": "#8b949e", "maxRotation": 45, "autoSkip": true, "maxTicksLimit": 10}, "grid": map[string]any{"display": false}},
+				"y": map[string]any{"ticks": map[string]any{"color": "#8b949e", "stepSize": 1}, "grid": map[string]any{"color": "#30363d"}, "beginAtZero": true},
+			},
+			"plugins": map[string]any{
+				"legend": map[string]any{"display": false},
+			},
+		},
+	}
+	b, _ := json.Marshal(config)
+	return string(b)
+}
+
+func ratingChartJSON(quizzes []QuizLogEntry) string {
+	// Build rating trajectory over time
+	var labels []string
+	var data []int
+	var colors []string
+	colorMap := map[int]string{
+		1: "#f85149", // Again - red
+		2: "#e3b341", // Hard - orange
+		3: "#d29922", // Good - yellow
+		4: "#3fb950", // Easy - green
+	}
+	for _, q := range quizzes {
+		labels = append(labels, q.Timestamp[5:10]) // "MM-DD"
+		data = append(data, q.Rating)
+		c := colorMap[q.Rating]
+		if c == "" {
+			c = "#8b949e"
+		}
+		colors = append(colors, c)
+	}
+	// Reverse for chronological order (quizzes come in DESC)
+	for i, j := 0, len(labels)-1; i < j; i, j = i+1, j-1 {
+		labels[i], labels[j] = labels[j], labels[i]
+		data[i], data[j] = data[j], data[i]
+		colors[i], colors[j] = colors[j], colors[i]
+	}
+	config := map[string]any{
+		"type": "line",
+		"data": map[string]any{
+			"labels": labels,
+			"datasets": []map[string]any{{
+				"label":           "Rating",
+				"data":            data,
+				"borderColor":     "#58a6ff",
+				"backgroundColor": "#58a6ff33",
+				"pointBackgroundColor": colors,
+				"pointRadius":     5,
+				"tension":         0.2,
+				"fill":            true,
+			}},
+		},
+		"options": map[string]any{
+			"responsive": true, "maintainAspectRatio": false,
+			"scales": map[string]any{
+				"x": map[string]any{"ticks": map[string]any{"color": "#8b949e"}, "grid": map[string]any{"display": false}},
+				"y": map[string]any{
+					"min": 0, "max": 5,
+					"ticks": map[string]any{
+						"color": "#8b949e", "stepSize": 1,
+						"callback": "function(v) { return ['', 'Again', 'Hard', 'Good', 'Easy', ''][v]; }",
+					},
+					"grid": map[string]any{"color": "#30363d"},
+				},
+			},
+			"plugins": map[string]any{
+				"legend": map[string]any{"display": false},
 			},
 		},
 	}
