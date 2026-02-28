@@ -1,0 +1,299 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+
+	"github.com/a-h/templ"
+
+	"ddia-bot/templates"
+)
+
+func StartWeb(db *DB, port string) {
+	mux := http.NewServeMux()
+
+	// Dashboard
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		summary := buildDashboardSummary(db)
+		templ.Handler(templates.Dashboard(summary)).ServeHTTP(w, r)
+	})
+
+	// Topics list
+	mux.HandleFunc("GET /topics", func(w http.ResponseWriter, r *http.Request) {
+		chapter := r.URL.Query().Get("chapter")
+		status := r.URL.Query().Get("status")
+		view := buildTopicsPageView(db, chapter, status)
+		templ.Handler(templates.TopicsPage(view)).ServeHTTP(w, r)
+	})
+
+	// Topic detail
+	mux.HandleFunc("GET /topics/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		view := buildTopicDetailView(db, id)
+		if view == nil {
+			http.NotFound(w, r)
+			return
+		}
+		templ.Handler(templates.TopicDetailPage(*view)).ServeHTTP(w, r)
+	})
+
+	// Chapters
+	mux.HandleFunc("GET /chapters", func(w http.ResponseWriter, r *http.Request) {
+		chapters := convertChapters(db.GetChapterProgress())
+		templ.Handler(templates.ChaptersPage(chapters)).ServeHTTP(w, r)
+	})
+
+	// Reviews (quiz log)
+	mux.HandleFunc("GET /reviews", func(w http.ResponseWriter, r *http.Request) {
+		view := buildReviewsPageView(db, r)
+		templ.Handler(templates.ReviewsPage(view)).ServeHTTP(w, r)
+	})
+
+	// HTMX partials
+	mux.HandleFunc("GET /partials/stats", func(w http.ResponseWriter, r *http.Request) {
+		stats := convertStats(db.GetTotalStats())
+		templates.StatsCards(stats).Render(r.Context(), w)
+	})
+
+	mux.HandleFunc("GET /partials/chapters", func(w http.ResponseWriter, r *http.Request) {
+		chapters := convertChapters(db.GetChapterProgress())
+		templates.ChapterBars(chapters).Render(r.Context(), w)
+	})
+
+	mux.HandleFunc("GET /partials/heatmap", func(w http.ResponseWriter, r *http.Request) {
+		activity := convertActivity(db.GetActivityHeatmap(90))
+		templates.Heatmap(activity).Render(r.Context(), w)
+	})
+
+	mux.HandleFunc("GET /partials/recent-cards", func(w http.ResponseWriter, r *http.Request) {
+		cards, _ := db.GetRecentCards(5)
+		templates.RecentCards(convertCards(cards)).Render(r.Context(), w)
+	})
+
+	mux.HandleFunc("GET /partials/weekly-quiz", func(w http.ResponseWriter, r *http.Request) {
+		wq := convertWeeklyQuiz(db.GetWeeklyQuizSummary())
+		templates.WeeklyQuizCard(wq).Render(r.Context(), w)
+	})
+
+	mux.HandleFunc("GET /partials/topics", func(w http.ResponseWriter, r *http.Request) {
+		chapter := r.URL.Query().Get("chapter")
+		status := r.URL.Query().Get("status")
+		view := buildTopicsPageView(db, chapter, status)
+		templates.TopicsTable(view.Topics).Render(r.Context(), w)
+	})
+
+	addr := fmt.Sprintf(":%s", port)
+	log.Printf("web dashboard starting on http://localhost%s", addr)
+	go func() {
+		if err := http.ListenAndServe(addr, mux); err != nil {
+			log.Printf("web server error: %v", err)
+		}
+	}()
+}
+
+// Type converters from main package types to templates package types
+
+func convertStats(s TotalStats) templates.TotalStats {
+	return templates.TotalStats{
+		TotalTopics:  s.TotalTopics,
+		TopicsSeen:   s.TopicsSeen,
+		QuizAccuracy: s.QuizAccuracy,
+		Streak:       s.Streak,
+		TotalQuizzes: s.TotalQuizzes,
+		TotalCards:   s.TotalCards,
+	}
+}
+
+func convertTopic(t TopicWithState) templates.TopicWithState {
+	return templates.TopicWithState{
+		ID:            t.ID,
+		Name:          t.Name,
+		Chapter:       t.Chapter,
+		SectionStart:  t.SectionStart,
+		SectionEnd:    t.SectionEnd,
+		RelatedTopics: []string(t.RelatedTopics),
+		SortOrder:     t.SortOrder,
+		TopicID:       t.TopicState.TopicID,
+		LastSeen:      t.TopicState.LastSeen,
+		TimesSeen:     t.TimesSeen,
+		LastQuiz:      t.TopicState.LastQuiz,
+		QuizCorrect:   t.QuizCorrect,
+		QuizTotal:     t.QuizTotal,
+		SRWeight:      t.SRWeight,
+		StatusLabel:   t.StatusLabel,
+	}
+}
+
+func convertTopics(topics []TopicWithState) []templates.TopicWithState {
+	result := make([]templates.TopicWithState, len(topics))
+	for i, t := range topics {
+		result[i] = convertTopic(t)
+	}
+	return result
+}
+
+func convertChapter(ch ChapterProgress) templates.ChapterProgress {
+	return templates.ChapterProgress{
+		Chapter:   ch.Chapter,
+		Name:      ch.Name,
+		Total:     ch.Total,
+		Seen:      ch.Seen,
+		AvgWeight: ch.AvgWeight,
+		Topics:    convertTopics(ch.Topics),
+	}
+}
+
+func convertChapters(chapters []ChapterProgress) []templates.ChapterProgress {
+	result := make([]templates.ChapterProgress, len(chapters))
+	for i, ch := range chapters {
+		result[i] = convertChapter(ch)
+	}
+	return result
+}
+
+func convertCard(c DailyCard) templates.DailyCard {
+	return templates.DailyCard{
+		ID:          c.ID,
+		TopicID:     c.TopicID,
+		CardContent: c.CardContent,
+		SentAt:      c.SentAt,
+		TopicName:   c.TopicName,
+	}
+}
+
+func convertCards(cards []DailyCard) []templates.DailyCard {
+	result := make([]templates.DailyCard, len(cards))
+	for i, c := range cards {
+		result[i] = convertCard(c)
+	}
+	return result
+}
+
+func convertQuiz(q QuizLogEntry) templates.QuizLogEntry {
+	return templates.QuizLogEntry{
+		ID:         q.ID,
+		TopicID:    q.TopicID,
+		Question:   q.Question,
+		UserAnswer: q.UserAnswer,
+		Correct:    q.Correct,
+		AIFeedback: q.AIFeedback,
+		Timestamp:  q.Timestamp,
+		TopicName:  q.TopicName,
+	}
+}
+
+func convertQuizzes(quizzes []QuizLogEntry) []templates.QuizLogEntry {
+	result := make([]templates.QuizLogEntry, len(quizzes))
+	for i, q := range quizzes {
+		result[i] = convertQuiz(q)
+	}
+	return result
+}
+
+func convertWeeklyQuiz(wq WeeklyQuizSummary) templates.WeeklyQuizSummary {
+	return templates.WeeklyQuizSummary{
+		QuizzesThisWeek: wq.QuizzesThisWeek,
+		CorrectThisWeek: wq.CorrectThisWeek,
+		TopicsCovered:   wq.TopicsCovered,
+	}
+}
+
+func convertActivity(activity []ActivityDay) []templates.ActivityDay {
+	result := make([]templates.ActivityDay, len(activity))
+	for i, a := range activity {
+		result[i] = templates.ActivityDay{Date: a.Date, Count: a.Count}
+	}
+	return result
+}
+
+// View builders
+
+func buildDashboardSummary(db *DB) templates.DashboardSummary {
+	cards, _ := db.GetRecentCards(5)
+	return templates.DashboardSummary{
+		Stats:      convertStats(db.GetTotalStats()),
+		Chapters:   convertChapters(db.GetChapterProgress()),
+		Activity:   convertActivity(db.GetActivityHeatmap(90)),
+		Cards:      convertCards(cards),
+		WeeklyQuiz: convertWeeklyQuiz(db.GetWeeklyQuizSummary()),
+	}
+}
+
+func buildTopicsPageView(db *DB, chapterFilter, statusFilter string) templates.TopicsPageView {
+	topics, _ := db.GetAllTopicsWithState()
+
+	var filtered []TopicWithState
+	for _, t := range topics {
+		if chapterFilter != "" {
+			ch, _ := strconv.Atoi(chapterFilter)
+			if t.Chapter != ch {
+				continue
+			}
+		}
+		if statusFilter != "" && t.StatusLabel != statusFilter {
+			continue
+		}
+		filtered = append(filtered, t)
+	}
+
+	return templates.TopicsPageView{
+		Topics:        convertTopics(filtered),
+		ChapterFilter: chapterFilter,
+		StatusFilter:  statusFilter,
+	}
+}
+
+func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
+	topic, err := db.GetTopicWithState(topicID)
+	if err != nil {
+		return nil
+	}
+
+	quizzes, _ := db.GetQuizLogForTopic(topicID)
+	cards, _ := db.GetCardsForTopic(topicID)
+
+	var related []TopicWithState
+	for _, relID := range topic.RelatedTopics {
+		if rel, err := db.GetTopicWithState(relID); err == nil {
+			related = append(related, *rel)
+		}
+	}
+
+	return &templates.TopicDetailView{
+		Topic:   convertTopic(*topic),
+		Quizzes: convertQuizzes(quizzes),
+		Cards:   convertCards(cards),
+		Related: convertTopics(related),
+	}
+}
+
+func buildReviewsPageView(db *DB, r *http.Request) templates.ReviewsPageView {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	perPage := 20
+	topicFilter := r.URL.Query().Get("topic")
+	resultFilter := r.URL.Query().Get("result")
+
+	entries, total, _ := db.GetQuizLog(perPage, (page-1)*perPage, topicFilter, resultFilter)
+
+	totalPages := (total + perPage - 1) / perPage
+	if totalPages < 1 {
+		totalPages = 1
+	}
+
+	allTopics, _ := db.GetAllTopicsWithState()
+
+	return templates.ReviewsPageView{
+		Entries:      convertQuizzes(entries),
+		Page:         page,
+		TotalPages:   totalPages,
+		Total:        total,
+		TopicFilter:  topicFilter,
+		ResultFilter: resultFilter,
+		AllTopics:    convertTopics(allTopics),
+	}
+}

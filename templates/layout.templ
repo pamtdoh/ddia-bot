@@ -1,0 +1,272 @@
+package templates
+
+templ Layout(title, activePage string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title }</title>
+			<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+			<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+			<style>
+				:root {
+					--bg: #0d1117;
+					--surface: #161b22;
+					--surface-2: #1c2129;
+					--border: #30363d;
+					--text: #e6edf3;
+					--text-muted: #8b949e;
+					--accent: #58a6ff;
+					--accent-dim: #1f6feb33;
+					--green: #3fb950;
+					--yellow: #d29922;
+					--orange: #e3b341;
+					--red: #f85149;
+					--purple: #bc8cff;
+				}
+				* { margin: 0; padding: 0; box-sizing: border-box; }
+				body {
+					font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+					background: var(--bg);
+					color: var(--text);
+					line-height: 1.6;
+				}
+				.top-nav {
+					background: var(--surface);
+					border-bottom: 1px solid var(--border);
+					padding: 0 24px;
+					display: flex;
+					align-items: center;
+					gap: 0;
+					height: 48px;
+					position: sticky;
+					top: 0;
+					z-index: 100;
+				}
+				.nav-brand {
+					font-weight: 700;
+					font-size: 16px;
+					color: var(--text);
+					text-decoration: none;
+					margin-right: 24px;
+				}
+				.nav-link {
+					color: var(--text-muted);
+					text-decoration: none;
+					padding: 12px 16px;
+					font-size: 14px;
+					border-bottom: 2px solid transparent;
+					transition: all 0.15s;
+				}
+				.nav-link:hover { color: var(--text); }
+				.nav-link.active {
+					color: var(--text);
+					border-bottom-color: var(--accent);
+				}
+				.container {
+					max-width: 1200px;
+					margin: 0 auto;
+					padding: 24px;
+				}
+				.page-title {
+					font-size: 24px;
+					font-weight: 600;
+					margin-bottom: 24px;
+				}
+				.grid { display: grid; gap: 16px; }
+				.grid-2 { grid-template-columns: repeat(2, 1fr); }
+				.grid-3 { grid-template-columns: repeat(3, 1fr); }
+				.grid-4 { grid-template-columns: repeat(4, 1fr); }
+				@media (max-width: 768px) {
+					.grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+				}
+				.card {
+					background: var(--surface);
+					border: 1px solid var(--border);
+					border-radius: 8px;
+					padding: 20px;
+				}
+				.card h3 {
+					font-size: 12px;
+					text-transform: uppercase;
+					letter-spacing: 0.5px;
+					color: var(--text-muted);
+					margin-bottom: 8px;
+				}
+				.card .value {
+					font-size: 32px;
+					font-weight: 700;
+				}
+				.card .subtitle {
+					font-size: 13px;
+					color: var(--text-muted);
+					margin-top: 4px;
+				}
+				.badge {
+					display: inline-block;
+					padding: 2px 8px;
+					border-radius: 12px;
+					font-size: 12px;
+					font-weight: 500;
+				}
+				.badge-unseen { background: var(--border); color: var(--text-muted); }
+				.badge-learning { background: #d2992233; color: var(--yellow); }
+				.badge-needs-review { background: #f8514933; color: var(--red); }
+				.badge-solid { background: #3fb95033; color: var(--green); }
+				table {
+					width: 100%;
+					border-collapse: collapse;
+				}
+				th, td {
+					padding: 10px 12px;
+					text-align: left;
+					border-bottom: 1px solid var(--border);
+					font-size: 14px;
+				}
+				th {
+					color: var(--text-muted);
+					font-weight: 500;
+					font-size: 12px;
+					text-transform: uppercase;
+					letter-spacing: 0.5px;
+				}
+				tr:hover { background: var(--surface-2); }
+				a { color: var(--accent); text-decoration: none; }
+				a:hover { text-decoration: underline; }
+				.progress-bar {
+					background: var(--border);
+					border-radius: 4px;
+					height: 8px;
+					overflow: hidden;
+				}
+				.progress-fill {
+					height: 100%;
+					border-radius: 4px;
+					transition: width 0.3s;
+				}
+				.filters {
+					display: flex;
+					gap: 8px;
+					margin-bottom: 16px;
+					flex-wrap: wrap;
+				}
+				.filter-btn {
+					padding: 6px 14px;
+					border-radius: 20px;
+					border: 1px solid var(--border);
+					background: var(--surface);
+					color: var(--text-muted);
+					cursor: pointer;
+					font-size: 13px;
+					transition: all 0.15s;
+				}
+				.filter-btn:hover, .filter-btn.active {
+					border-color: var(--accent);
+					color: var(--accent);
+					background: var(--accent-dim);
+				}
+				select {
+					padding: 6px 12px;
+					border-radius: 6px;
+					border: 1px solid var(--border);
+					background: var(--surface);
+					color: var(--text);
+					font-size: 13px;
+					outline: none;
+				}
+				select:focus {
+					border-color: var(--accent);
+				}
+				.pagination {
+					display: flex;
+					gap: 8px;
+					justify-content: center;
+					margin-top: 16px;
+				}
+				.pagination a, .pagination span {
+					padding: 6px 12px;
+					border-radius: 6px;
+					border: 1px solid var(--border);
+					font-size: 13px;
+				}
+				.pagination span { background: var(--accent); color: white; border-color: var(--accent); }
+				.heatmap {
+					display: grid;
+					grid-template-columns: repeat(13, 1fr);
+					gap: 3px;
+				}
+				.heatmap-cell {
+					width: 14px;
+					height: 14px;
+					border-radius: 2px;
+					background: var(--border);
+				}
+				.heatmap-1 { background: #0e4429; }
+				.heatmap-2 { background: #006d32; }
+				.heatmap-3 { background: #26a641; }
+				.heatmap-4 { background: #39d353; }
+				.chart-container {
+					position: relative;
+					width: 100%;
+					height: 250px;
+				}
+				.htmx-indicator { display: none; }
+				.htmx-request .htmx-indicator { display: inline-block; }
+				.htmx-request .htmx-hide-on-request { display: none; }
+				.empty-state {
+					text-align: center;
+					color: var(--text-muted);
+					padding: 40px 20px;
+					font-size: 14px;
+				}
+				.section { margin-bottom: 24px; }
+				.section-title {
+					font-size: 18px;
+					font-weight: 600;
+					margin-bottom: 16px;
+				}
+				.card-content {
+					font-size: 14px;
+					line-height: 1.7;
+					color: var(--text-muted);
+					white-space: pre-wrap;
+				}
+				.quiz-result {
+					display: flex;
+					align-items: center;
+					gap: 6px;
+				}
+				.quiz-correct { color: var(--green); }
+				.quiz-incorrect { color: var(--red); }
+			</style>
+		</head>
+		<body>
+			<nav class="top-nav">
+				<a href="/" class="nav-brand">DDIA Study</a>
+				<a href="/" class={ "nav-link", templ.KV("active", activePage == "dashboard") }>Dashboard</a>
+				<a href="/topics" class={ "nav-link", templ.KV("active", activePage == "topics") }>Topics</a>
+				<a href="/chapters" class={ "nav-link", templ.KV("active", activePage == "chapters") }>Chapters</a>
+				<a href="/reviews" class={ "nav-link", templ.KV("active", activePage == "reviews") }>Reviews</a>
+			</nav>
+			<div class="container">
+				{ children... }
+			</div>
+			<script>
+				function initCharts(root) {
+					if (!root) root = document;
+					root.querySelectorAll('.chart-container[data-chart]').forEach(function(el) {
+						var canvas = el.querySelector('canvas');
+						if (!canvas) return;
+						var existing = Chart.getChart(canvas);
+						if (existing) existing.destroy();
+						var config = JSON.parse(el.getAttribute('data-chart'));
+						new Chart(canvas, config);
+					});
+				}
+				initCharts(document.body);
+				document.body.addEventListener('htmx:afterSwap', function(evt) { initCharts(evt.detail.target); });
+			</script>
+		</body>
+	</html>
+}

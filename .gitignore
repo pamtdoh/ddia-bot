@@ -1,0 +1,27 @@
+# Binaries
+/ddia-bot
+/dbhelper
+*.exe
+
+# Database
+*.db
+*.db-wal
+*.db-shm
+*.db.bak
+
+# Environment
+.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Debug
+debug.log

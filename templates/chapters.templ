@@ -1,0 +1,51 @@
+package templates
+
+import "fmt"
+
+templ ChaptersPage(chapters []ChapterProgress) {
+	@Layout("Chapters — DDIA Study", "chapters") {
+		<h1 class="page-title">Chapters</h1>
+
+		<div class="grid grid-2">
+			for _, ch := range chapters {
+				<div class="card">
+					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+						<div>
+							<h3 style="text-transform: none; font-size: 14px; color: var(--text)">
+								{ fmt.Sprintf("Chapter %d", ch.Chapter) }
+							</h3>
+							<div style="font-size: 13px; color: var(--text-muted)">{ ch.Name }</div>
+						</div>
+						<div style="font-size: 14px; font-weight: 600">
+							{ fmt.Sprintf("%d/%d", ch.Seen, ch.Total) }
+						</div>
+					</div>
+
+					@ProgressBar(func() float64 {
+						if ch.Total == 0 { return 0 }
+						return float64(ch.Seen) / float64(ch.Total) * 100
+					}(), "green")
+
+					<!-- Topic list -->
+					<div style="margin-top: 12px">
+						for _, t := range ch.Topics {
+							<div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border)">
+								<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.ID)) } style="font-size: 13px">
+									{ t.Name }
+								</a>
+								@StatusBadge(t.StatusLabel)
+							</div>
+						}
+					</div>
+				</div>
+			}
+		</div>
+	}
+}
+
+templ ChapterBars(chapters []ChapterProgress) {
+	<h3>Chapter Progress</h3>
+	<div class="chart-container" data-chart={ chapterProgressChartJSON(chapters) }>
+		<canvas></canvas>
+	</div>
+}

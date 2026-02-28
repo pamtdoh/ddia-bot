@@ -1,0 +1,131 @@
+package templates
+
+import "fmt"
+
+templ TopicDetailPage(view TopicDetailView) {
+	@Layout(view.Topic.Name + " — DDIA Study", "topics") {
+		<div style="margin-bottom: 16px">
+			<a href="/topics" style="color: var(--text-muted); font-size: 13px">← Back to Topics</a>
+		</div>
+
+		<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px">
+			<h1 class="page-title" style="margin-bottom: 0">{ view.Topic.Name }</h1>
+			@StatusBadge(view.Topic.StatusLabel)
+		</div>
+
+		<!-- Stats -->
+		<div class="grid grid-4">
+			<div class="card">
+				<h3>Chapter</h3>
+				<div class="value">{ fmt.Sprintf("%d", view.Topic.Chapter) }</div>
+			</div>
+			<div class="card">
+				<h3>Times Seen</h3>
+				<div class="value">{ fmt.Sprintf("%d", view.Topic.TimesSeen) }</div>
+			</div>
+			<div class="card">
+				<h3>Quiz Accuracy</h3>
+				<div class="value">
+					if view.Topic.QuizTotal > 0 {
+						{ fmt.Sprintf("%.0f%%", float64(view.Topic.QuizCorrect)/float64(view.Topic.QuizTotal)*100) }
+					} else {
+						—
+					}
+				</div>
+				<div class="subtitle">{ fmt.Sprintf("%d/%d correct", view.Topic.QuizCorrect, view.Topic.QuizTotal) }</div>
+			</div>
+			<div class="card">
+				<h3>SR Weight</h3>
+				<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
+					if view.Topic.SRWeight >= 3.0 { return "red" }
+					if view.Topic.SRWeight >= 1.5 { return "yellow" }
+					return "green"
+				}()) }>{ fmt.Sprintf("%.1f", view.Topic.SRWeight) }</div>
+			</div>
+		</div>
+
+		<!-- Section Reference -->
+		if view.Topic.SectionStart != "" {
+		<div class="section" style="margin-top: 16px">
+			<div class="card">
+				<h3>Book Reference</h3>
+				<p style="margin-top: 8px">
+					<strong>Section:</strong> { view.Topic.SectionStart }
+					if view.Topic.SectionEnd != "" {
+						{ " → " + view.Topic.SectionEnd }
+					}
+				</p>
+				if view.Topic.LastSeen != nil {
+					<p style="margin-top: 4px; color: var(--text-muted); font-size: 13px">
+						Last seen: { *view.Topic.LastSeen }
+					</p>
+				}
+			</div>
+		</div>
+		}
+
+		<!-- Related Topics -->
+		if len(view.Related) > 0 {
+			<div class="section" style="margin-top: 16px">
+				<h2 class="section-title">Related Topics</h2>
+				<div class="grid grid-3">
+					for _, rel := range view.Related {
+						<div class="card">
+							<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", rel.ID)) }>
+								<strong>{ rel.Name }</strong>
+							</a>
+							<div class="subtitle">Ch { fmt.Sprintf("%d", rel.Chapter) }</div>
+							<div style="margin-top: 8px">@StatusBadge(rel.StatusLabel)</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+
+		<!-- Quiz History -->
+		<div class="section" style="margin-top: 16px">
+			<h2 class="section-title">Quiz History</h2>
+			<div class="card">
+				if len(view.Quizzes) == 0 {
+					<p style="color: var(--text-muted)">No quizzes yet for this topic.</p>
+				} else {
+					<table>
+						<thead>
+							<tr>
+								<th>Question</th>
+								<th>Result</th>
+								<th>Date</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, q := range view.Quizzes {
+								<tr>
+									<td>{ truncateStr(q.Question, 100) }</td>
+									<td>@QuizResultBadge(q.Correct)</td>
+									<td style="color: var(--text-muted); font-size: 12px">{ q.Timestamp }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				}
+			</div>
+		</div>
+
+		<!-- Card History -->
+		<div class="section" style="margin-top: 16px">
+			<h2 class="section-title">Concept Cards</h2>
+			if len(view.Cards) == 0 {
+				<div class="card">
+					<p style="color: var(--text-muted)">No concept cards generated yet.</p>
+				</div>
+			} else {
+				for _, card := range view.Cards {
+					<div class="card" style="margin-bottom: 12px">
+						<div style="color: var(--text-muted); font-size: 12px; margin-bottom: 8px">{ card.SentAt }</div>
+						<div class="card-content">{ card.CardContent }</div>
+					</div>
+				}
+			}
+		</div>
+	}
+}

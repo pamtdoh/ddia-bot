@@ -1,0 +1,22 @@
+[Unit]
+Description=DDIA Study Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=boop
+Group=boop
+WorkingDirectory=/etc/ddia-bot
+EnvironmentFile=/etc/ddia-bot/.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/home/boop/.local/bin
+ExecStart=/etc/ddia-bot/ddia-bot
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ddia-bot
+
+[Install]
+WantedBy=multi-user.target

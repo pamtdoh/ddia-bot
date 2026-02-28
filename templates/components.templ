@@ -1,0 +1,103 @@
+package templates
+
+import (
+	"fmt"
+	"encoding/json"
+)
+
+// StatusBadge renders a topic status badge.
+templ StatusBadge(status string) {
+	switch status {
+		case "unseen":
+			<span class="badge badge-unseen">Unseen</span>
+		case "learning":
+			<span class="badge badge-learning">Learning</span>
+		case "needs-review":
+			<span class="badge badge-needs-review">Needs Review</span>
+		case "solid":
+			<span class="badge badge-solid">Solid</span>
+	}
+}
+
+// QuizResultBadge renders correct/incorrect indicators.
+templ QuizResultBadge(correct bool) {
+	if correct {
+		<span class="quiz-result quiz-correct">Correct</span>
+	} else {
+		<span class="quiz-result quiz-incorrect">Incorrect</span>
+	}
+}
+
+// ProgressBar renders a percentage progress bar.
+templ ProgressBar(pct float64, color string) {
+	<div class="progress-bar">
+		<div class="progress-fill" style={ fmt.Sprintf("width: %.0f%%; background: var(--%s)", clampPct(pct), color) }></div>
+	</div>
+}
+
+func clampPct(pct float64) float64 {
+	if pct < 0 {
+		return 0
+	}
+	if pct > 100 {
+		return 100
+	}
+	return pct
+}
+
+// Helpers for chart data JSON generation
+func topicCoverageChartJSON(seen, total int) string {
+	unseen := total - seen
+	config := map[string]any{
+		"type": "doughnut",
+		"data": map[string]any{
+			"labels": []string{"Seen", "Unseen"},
+			"datasets": []map[string]any{{
+				"data":            []int{seen, unseen},
+				"backgroundColor": []string{"#3fb950", "#30363d"},
+				"borderWidth":     0,
+			}},
+		},
+		"options": map[string]any{
+			"responsive":          true,
+			"maintainAspectRatio": false,
+			"plugins": map[string]any{
+				"legend": map[string]any{"position": "bottom", "labels": map[string]any{"color": "#8b949e"}},
+			},
+		},
+	}
+	b, _ := json.Marshal(config)
+	return string(b)
+}
+
+func chapterProgressChartJSON(chapters []ChapterProgress) string {
+	var labels []string
+	var seen, totals []int
+	for _, ch := range chapters {
+		labels = append(labels, fmt.Sprintf("Ch%d", ch.Chapter))
+		seen = append(seen, ch.Seen)
+		totals = append(totals, ch.Total-ch.Seen)
+	}
+	config := map[string]any{
+		"type": "bar",
+		"data": map[string]any{
+			"labels": labels,
+			"datasets": []map[string]any{
+				{"label": "Seen", "data": seen, "backgroundColor": "#3fb950", "borderWidth": 0},
+				{"label": "Remaining", "data": totals, "backgroundColor": "#30363d", "borderWidth": 0},
+			},
+		},
+		"options": map[string]any{
+			"responsive": true, "maintainAspectRatio": false,
+			"scales": map[string]any{
+				"x": map[string]any{"stacked": true, "ticks": map[string]any{"color": "#8b949e"}, "grid": map[string]any{"display": false}},
+				"y": map[string]any{"stacked": true, "ticks": map[string]any{"color": "#8b949e"}, "grid": map[string]any{"color": "#30363d"}},
+			},
+			"plugins": map[string]any{
+				"legend": map[string]any{"labels": map[string]any{"color": "#8b949e"}},
+			},
+		},
+	}
+	b, _ := json.Marshal(config)
+	return string(b)
+}

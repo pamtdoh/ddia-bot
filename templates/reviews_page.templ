@@ -1,0 +1,113 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+)
+
+templ ReviewsPage(view ReviewsPageView) {
+	@Layout("Reviews — DDIA Study", "reviews") {
+		<h1 class="page-title">Quiz Log</h1>
+
+		<!-- Filters -->
+		<form class="filters" method="get" action="/reviews">
+			<select name="topic" onchange="this.form.submit()">
+				<option value="">All Topics</option>
+				for _, t := range view.AllTopics {
+					<option value={ t.ID }
+						if view.TopicFilter == t.ID {
+							selected
+						}
+					>{ t.Name }</option>
+				}
+			</select>
+			<select name="result" onchange="this.form.submit()">
+				<option value="">All Results</option>
+				<option value="correct"
+					if view.ResultFilter == "correct" {
+						selected
+					}
+				>Correct</option>
+				<option value="incorrect"
+					if view.ResultFilter == "incorrect" {
+						selected
+					}
+				>Incorrect</option>
+			</select>
+			<span style="color: var(--text-muted); font-size: 13px; align-self: center">
+				{ fmt.Sprintf("%d total", view.Total) }
+			</span>
+		</form>
+
+		<div class="card">
+			<table>
+				<thead>
+					<tr>
+						<th>Topic</th>
+						<th>Question</th>
+						<th>Result</th>
+						<th>Date</th>
+					</tr>
+				</thead>
+				<tbody>
+					if len(view.Entries) == 0 {
+						<tr>
+							<td colspan="4" style="text-align: center; color: var(--text-muted)">No quiz entries yet</td>
+						</tr>
+					}
+					for _, e := range view.Entries {
+						<tr>
+							<td>
+								<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", e.TopicID)) }>
+									{ e.TopicName }
+								</a>
+							</td>
+							<td>{ truncateStr(e.Question, 80) }</td>
+							<td>@QuizResultBadge(e.Correct)</td>
+							<td style="color: var(--text-muted); font-size: 12px; white-space: nowrap">{ e.Timestamp }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+
+			<!-- Pagination -->
+			if view.TotalPages > 1 {
+				<div class="pagination">
+					if view.Page > 1 {
+						<a href={ templ.SafeURL(reviewsURL(view.Page-1, view.TopicFilter, view.ResultFilter)) }>Prev</a>
+					} else {
+						<span style="opacity: 0.4; cursor: default">Prev</span>
+					}
+					for p := 1; p <= view.TotalPages; p++ {
+						if p == view.Page {
+							<span>{ fmt.Sprintf("%d", p) }</span>
+						} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
+							<a href={ templ.SafeURL(reviewsURL(p, view.TopicFilter, view.ResultFilter)) }>
+								{ fmt.Sprintf("%d", p) }
+							</a>
+						} else if p == 4 || p == view.TotalPages-3 {
+							<span style="border: none; color: var(--text-muted)">…</span>
+						}
+					}
+					if view.Page < view.TotalPages {
+						<a href={ templ.SafeURL(reviewsURL(view.Page+1, view.TopicFilter, view.ResultFilter)) }>Next</a>
+					} else {
+						<span style="opacity: 0.4; cursor: default">Next</span>
+					}
+				</div>
+			}
+		</div>
+	}
+}
+
+func reviewsURL(page int, topic, result string) string {
+	params := url.Values{}
+	params.Set("page", fmt.Sprintf("%d", page))
+	if topic != "" {
+		params.Set("topic", topic)
+	}
+	if result != "" {
+		params.Set("result", result)
+	}
+	return "/reviews?" + params.Encode()
+}

@@ -1,0 +1,270 @@
+topics:
+  # Chapter 1: Reliable, Scalable, and Maintainable Applications
+  - id: reliability
+    name: "Reliability"
+    chapter: 1
+    section_start: "Reliability"
+    section_end: "Scalability"
+    related_topics: [scalability]
+  - id: scalability
+    name: "Scalability"
+    chapter: 1
+    section_start: "Scalability"
+    section_end: "Maintainability"
+    related_topics: [reliability]
+  - id: maintainability
+    name: "Maintainability"
+    chapter: 1
+    section_start: "Maintainability"
+    section_end: "Summary"
+    related_topics: []
+
+  # Chapter 2: Data Models and Query Languages
+  - id: relational-model
+    name: "Relational Model"
+    chapter: 2
+    section_start: "Relational Model Versus Document Model"
+    section_end: "Are Document Databases Repeating History?"
+    related_topics: [document-model]
+  - id: document-model
+    name: "Document Model"
+    chapter: 2
+    section_start: "Relational Model Versus Document Model"
+    section_end: "Are Document Databases Repeating History?"
+    related_topics: [relational-model]
+  - id: query-languages
+    name: "Query Languages for Data"
+    chapter: 2
+    section_start: "Query Languages for Data"
+    section_end: "Graph-Like Data Models"
+    related_topics: [graph-data-models]
+  - id: graph-data-models
+    name: "Graph-Like Data Models"
+    chapter: 2
+    section_start: "Graph-Like Data Models"
+    section_end: "Summary"
+    related_topics: [query-languages]
+
+  # Chapter 3: Storage and Retrieval
+  - id: log-structured-storage
+    name: "Log-Structured Storage"
+    chapter: 3
+    section_start: "Data Structures That Power Your Database"
+    section_end: "B-Trees"
+    related_topics: [lsm-trees, b-trees]
+  - id: lsm-trees
+    name: "LSM-Trees & SSTables"
+    chapter: 3
+    section_start: "Data Structures That Power Your Database"
+    section_end: "B-Trees"
+    related_topics: [b-trees, column-oriented-storage]
+  - id: b-trees
+    name: "B-Trees"
+    chapter: 3
+    section_start: "B-Trees"
+    section_end: "Other Indexing Structures"
+    related_topics: [lsm-trees, log-structured-storage]
+  - id: column-oriented-storage
+    name: "Column-Oriented Storage"
+    chapter: 3
+    section_start: "Column-Oriented Storage"
+    section_end: "Summary"
+    related_topics: [lsm-trees]
+
+  # Chapter 4: Encoding and Evolution
+  - id: encoding-formats
+    name: "Encoding Formats"
+    chapter: 4
+    section_start: "Formats for Encoding Data"
+    section_end: "Modes of Dataflow"
+    related_topics: [schema-evolution]
+  - id: schema-evolution
+    name: "Schema Evolution"
+    chapter: 4
+    section_start: "Formats for Encoding Data"
+    section_end: "Modes of Dataflow"
+    related_topics: [encoding-formats]
+  - id: dataflow-modes
+    name: "Modes of Dataflow"
+    chapter: 4
+    section_start: "Modes of Dataflow"
+    section_end: "Summary"
+    related_topics: [message-passing]
+
+  # Chapter 5: Replication
+  - id: leader-replication
+    name: "Leaders and Followers"
+    chapter: 5
+    section_start: "Leaders and Followers"
+    section_end: "Problems with Replication Lag"
+    related_topics: [replication-lag, multi-leader]
+  - id: replication-lag
+    name: "Problems with Replication Lag"
+    chapter: 5
+    section_start: "Problems with Replication Lag"
+    section_end: "Multi-Leader Replication"
+    related_topics: [leader-replication, consistency-models]
+  - id: multi-leader
+    name: "Multi-Leader Replication"
+    chapter: 5
+    section_start: "Multi-Leader Replication"
+    section_end: "Leaderless Replication"
+    related_topics: [leader-replication, leaderless]
+  - id: leaderless
+    name: "Leaderless Replication"
+    chapter: 5
+    section_start: "Leaderless Replication"
+    section_end: "Summary"
+    related_topics: [multi-leader, consistency-models]
+
+  # Chapter 6: Partitioning
+  - id: partitioning-strategies
+    name: "Partitioning Strategies"
+    chapter: 6
+    section_start: "Partitioning of Key-Value Data"
+    section_end: "Partitioning and Secondary Indexes"
+    related_topics: [secondary-index-partitioning, rebalancing]
+  - id: secondary-index-partitioning
+    name: "Partitioning and Secondary Indexes"
+    chapter: 6
+    section_start: "Partitioning and Secondary Indexes"
+    section_end: "Rebalancing Partitions"
+    related_topics: [partitioning-strategies]
+  - id: rebalancing
+    name: "Rebalancing Partitions"
+    chapter: 6
+    section_start: "Rebalancing Partitions"
+    section_end: "Summary"
+    related_topics: [partitioning-strategies]
+
+  # Chapter 7: Transactions
+  - id: transaction-concepts
+    name: "Transaction Concepts & ACID"
+    chapter: 7
+    section_start: "The Slippery Concept of a Transaction"
+    section_end: "Weak Isolation Levels"
+    related_topics: [weak-isolation, serializability]
+  - id: weak-isolation
+    name: "Weak Isolation Levels"
+    chapter: 7
+    section_start: "Weak Isolation Levels"
+    section_end: "Serializability"
+    related_topics: [transaction-concepts, serializability]
+  - id: serializability
+    name: "Serializability"
+    chapter: 7
+    section_start: "Serializability"
+    section_end: "Summary"
+    related_topics: [weak-isolation, two-phase-locking]
+  - id: two-phase-locking
+    name: "Two-Phase Locking & SSI"
+    chapter: 7
+    section_start: "Two-Phase Locking (2PL)"
+    section_end: "Summary"
+    related_topics: [serializability]
+
+  # Chapter 8: The Trouble with Distributed Systems
+  - id: unreliable-networks
+    name: "Unreliable Networks"
+    chapter: 8
+    section_start: "Faults and Partial Failures"
+    section_end: "Unreliable Clocks"
+    related_topics: [unreliable-clocks, network-partitions]
+  - id: unreliable-clocks
+    name: "Unreliable Clocks"
+    chapter: 8
+    section_start: "Unreliable Clocks"
+    section_end: "Knowledge, Truth, and Lies"
+    related_topics: [unreliable-networks, logical-clocks]
+  - id: logical-clocks
+    name: "Logical Clocks & Ordering"
+    chapter: 8
+    section_start: "Unreliable Clocks"
+    section_end: "Knowledge, Truth, and Lies"
+    related_topics: [unreliable-clocks, causality-ordering]
+  - id: network-partitions
+    name: "Knowledge, Truth, and Lies"
+    chapter: 8
+    section_start: "Knowledge, Truth, and Lies"
+    section_end: "Summary"
+    related_topics: [unreliable-networks, consensus]
+
+  # Chapter 9: Consistency and Consensus
+  - id: consistency-models
+    name: "Consistency Guarantees"
+    chapter: 9
+    section_start: "Consistency Guarantees"
+    section_end: "Ordering Guarantees"
+    related_topics: [linearizability, causality-ordering]
+  - id: linearizability
+    name: "Linearizability"
+    chapter: 9
+    section_start: "Linearizability"
+    section_end: "Ordering Guarantees"
+    related_topics: [consistency-models, consensus]
+  - id: causality-ordering
+    name: "Ordering and Causality"
+    chapter: 9
+    section_start: "Ordering Guarantees"
+    section_end: "Distributed Transactions and Consensus"
+    related_topics: [linearizability, logical-clocks]
+  - id: consensus
+    name: "Consensus"
+    chapter: 9
+    section_start: "Distributed Transactions and Consensus"
+    section_end: "Summary"
+    related_topics: [linearizability, two-phase-locking]
+
+  # Chapter 10: Batch Processing
+  - id: unix-batch
+    name: "Batch Processing with Unix Tools"
+    chapter: 10
+    section_start: "Batch Processing with Unix Tools"
+    section_end: "MapReduce and Distributed Filesystems"
+    related_topics: [mapreduce]
+  - id: mapreduce
+    name: "MapReduce"
+    chapter: 10
+    section_start: "MapReduce and Distributed Filesystems"
+    section_end: "Beyond MapReduce"
+    related_topics: [unix-batch, beyond-mapreduce]
+  - id: beyond-mapreduce
+    name: "Beyond MapReduce"
+    chapter: 10
+    section_start: "Beyond MapReduce"
+    section_end: "Summary"
+    related_topics: [mapreduce, stream-joins]
+
+  # Chapter 11: Stream Processing
+  - id: message-passing
+    name: "Messaging Systems"
+    chapter: 11
+    section_start: "Transmitting Event Streams"
+    section_end: "Databases and Streams"
+    related_topics: [event-sourcing, dataflow-modes]
+  - id: event-sourcing
+    name: "Event Sourcing & Change Data Capture"
+    chapter: 11
+    section_start: "Databases and Streams"
+    section_end: "Processing Streams"
+    related_topics: [message-passing, stream-joins]
+  - id: stream-joins
+    name: "Stream Processing & Joins"
+    chapter: 11
+    section_start: "Processing Streams"
+    section_end: "Summary"
+    related_topics: [event-sourcing, beyond-mapreduce]
+
+  # Chapter 12: The Future of Data Systems
+  - id: data-integration
+    name: "Data Integration"
+    chapter: 12
+    section_start: "Data Integration"
+    section_end: "Unbundling Databases"
+    related_topics: [unbundling-databases]
+  - id: unbundling-databases
+    name: "Unbundling Databases"
+    chapter: 12
+    section_start: "Unbundling Databases"
+    section_end: "Summary"
+    related_topics: [data-integration, event-sourcing]

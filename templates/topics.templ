@@ -1,0 +1,94 @@
+package templates
+
+import "fmt"
+
+templ TopicsPage(view TopicsPageView) {
+	@Layout("Topics — DDIA Study", "topics") {
+		<h1 class="page-title">Topics</h1>
+
+		<!-- Filters -->
+		<div class="filters">
+			<select hx-get="/partials/topics" hx-target="#topics-table" hx-swap="innerHTML"
+					hx-include="[name='status']" name="chapter">
+				<option value="">All Chapters</option>
+				for ch := 1; ch <= 12; ch++ {
+					<option value={ fmt.Sprintf("%d", ch) }
+						if view.ChapterFilter == fmt.Sprintf("%d", ch) {
+							selected
+						}
+					>{ fmt.Sprintf("Chapter %d", ch) }</option>
+				}
+			</select>
+			<select hx-get="/partials/topics" hx-target="#topics-table" hx-swap="innerHTML"
+					hx-include="[name='chapter']" name="status">
+				<option value="">All Status</option>
+				<option value="unseen"
+					if view.StatusFilter == "unseen" {
+						selected
+					}
+				>Unseen</option>
+				<option value="learning"
+					if view.StatusFilter == "learning" {
+						selected
+					}
+				>Learning</option>
+				<option value="needs-review"
+					if view.StatusFilter == "needs-review" {
+						selected
+					}
+				>Needs Review</option>
+				<option value="solid"
+					if view.StatusFilter == "solid" {
+						selected
+					}
+				>Solid</option>
+			</select>
+		</div>
+
+		<div class="card">
+			<div id="topics-table">
+				@TopicsTable(view.Topics)
+			</div>
+		</div>
+	}
+}
+
+templ TopicsTable(topics []TopicWithState) {
+	<table>
+		<thead>
+			<tr>
+				<th>Topic</th>
+				<th>Chapter</th>
+				<th>Times Seen</th>
+				<th>Accuracy</th>
+				<th>SR Weight</th>
+				<th>Status</th>
+			</tr>
+		</thead>
+		<tbody>
+			if len(topics) == 0 {
+				<tr>
+					<td colspan="6" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
+				</tr>
+			}
+			for _, t := range topics {
+				<tr>
+					<td>
+						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.ID)) }>{ t.Name }</a>
+					</td>
+					<td>{ fmt.Sprintf("Ch %d", t.Chapter) }</td>
+					<td>{ fmt.Sprintf("%d", t.TimesSeen) }</td>
+					<td>
+						if t.QuizTotal > 0 {
+							{ fmt.Sprintf("%.0f%%", float64(t.QuizCorrect)/float64(t.QuizTotal)*100) }
+						} else {
+							<span style="color: var(--text-muted)">—</span>
+						}
+					</td>
+					<td>{ fmt.Sprintf("%.1f", t.SRWeight) }</td>
+					<td>@StatusBadge(t.StatusLabel)</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}

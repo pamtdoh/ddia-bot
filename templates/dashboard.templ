@@ -1,0 +1,171 @@
+package templates
+
+import "fmt"
+
+templ Dashboard(summary DashboardSummary) {
+	@Layout("DDIA Study Dashboard", "dashboard") {
+		<h1 class="page-title">Dashboard</h1>
+
+		<!-- Stats Cards -->
+		<div id="stats" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="innerHTML">
+			@StatsCards(summary.Stats)
+		</div>
+
+		<!-- Charts Row -->
+		<div class="grid grid-2" style="margin-top: 16px">
+			<div class="card" id="topic-coverage" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="none">
+				<h3>Topic Coverage</h3>
+				if summary.Stats.TotalTopics > 0 {
+					<div class="chart-container" data-chart={ topicCoverageChartJSON(summary.Stats.TopicsSeen, summary.Stats.TotalTopics) }>
+						<canvas></canvas>
+					</div>
+				} else {
+					<div class="empty-state">No topics loaded</div>
+				}
+			</div>
+			<div class="card" id="chapter-bars" hx-get="/partials/chapters" hx-trigger="every 60s" hx-swap="innerHTML">
+				<h3>Chapter Progress</h3>
+				if len(summary.Chapters) > 0 {
+					<div class="chart-container" data-chart={ chapterProgressChartJSON(summary.Chapters) }>
+						<canvas></canvas>
+					</div>
+				} else {
+					<div class="empty-state">No chapter data</div>
+				}
+			</div>
+		</div>
+
+		<!-- Activity Heatmap -->
+		<div class="section" style="margin-top: 16px">
+			<div class="card" id="heatmap-section" hx-get="/partials/heatmap" hx-trigger="every 60s" hx-swap="innerHTML">
+				@Heatmap(summary.Activity)
+			</div>
+		</div>
+
+		<!-- Weekly Quiz Summary + Recent Cards -->
+		<div class="grid grid-2" style="margin-top: 16px">
+			<div class="card" id="weekly-quiz" hx-get="/partials/weekly-quiz" hx-trigger="every 60s" hx-swap="innerHTML">
+				@WeeklyQuizCard(summary.WeeklyQuiz)
+			</div>
+			<div class="card" id="recent-cards" hx-get="/partials/recent-cards" hx-trigger="every 60s" hx-swap="innerHTML">
+				@RecentCards(summary.Cards)
+			</div>
+		</div>
+	}
+}
+
+templ StatsCards(stats TotalStats) {
+	<div class="grid grid-4">
+		<div class="card">
+			<h3>Topics Seen</h3>
+			<div class="value">{ fmt.Sprintf("%d/%d", stats.TopicsSeen, stats.TotalTopics) }</div>
+			<div class="subtitle">
+				{ fmt.Sprintf("%.0f%% coverage", func() float64 {
+					if stats.TotalTopics == 0 { return 0 }
+					return float64(stats.TopicsSeen) / float64(stats.TotalTopics) * 100
+				}()) }
+			</div>
+		</div>
+		<div class="card">
+			<h3>Quiz Accuracy</h3>
+			<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
+				if stats.QuizAccuracy >= 0.8 { return "green" }
+				if stats.QuizAccuracy >= 0.5 { return "yellow" }
+				return "red"
+			}()) }>{ fmt.Sprintf("%.0f%%", stats.QuizAccuracy * 100) }</div>
+			<div class="subtitle">{ fmt.Sprintf("%d quizzes taken", stats.TotalQuizzes) }</div>
+		</div>
+		<div class="card">
+			<h3>Study Streak</h3>
+			<div class="value" style="color: var(--orange)">{ fmt.Sprintf("%d", stats.Streak) }</div>
+			<div class="subtitle">consecutive days</div>
+		</div>
+		<div class="card">
+			<h3>Concept Cards</h3>
+			<div class="value" style="color: var(--purple)">{ fmt.Sprintf("%d", stats.TotalCards) }</div>
+			<div class="subtitle">cards generated</div>
+		</div>
+	</div>
+}
+
+templ Heatmap(activity []ActivityDay) {
+	<h3>Activity (90 days)</h3>
+	if len(activity) == 0 {
+		<div class="empty-state" style="margin-top: 12px">No activity yet</div>
+	} else {
+		<div class="heatmap" style="margin-top: 12px">
+			for _, day := range activity {
+				<div class={ "heatmap-cell", heatmapClass(day.Count) } title={ fmt.Sprintf("%s: %d activities", day.Date, day.Count) }></div>
+			}
+		</div>
+	}
+}
+
+templ WeeklyQuizCard(wq WeeklyQuizSummary) {
+	<h3>This Week's Quizzes</h3>
+	if wq.QuizzesThisWeek == 0 {
+		<p style="color: var(--text-muted); margin-top: 12px">No quizzes this week yet. Use /review to start one!</p>
+	} else {
+		<div class="grid grid-3" style="margin-top: 12px">
+			<div style="text-align: center">
+				<div style="font-size: 24px; font-weight: 700">{ fmt.Sprintf("%d", wq.QuizzesThisWeek) }</div>
+				<div style="font-size: 12px; color: var(--text-muted)">questions</div>
+			</div>
+			<div style="text-align: center">
+				<div style="font-size: 24px; font-weight: 700; color: var(--green)">
+					{ fmt.Sprintf("%.0f%%", func() float64 {
+						if wq.QuizzesThisWeek == 0 { return 0 }
+						return float64(wq.CorrectThisWeek) / float64(wq.QuizzesThisWeek) * 100
+					}()) }
+				</div>
+				<div style="font-size: 12px; color: var(--text-muted)">accuracy</div>
+			</div>
+			<div style="text-align: center">
+				<div style="font-size: 24px; font-weight: 700; color: var(--accent)">{ fmt.Sprintf("%d", wq.TopicsCovered) }</div>
+				<div style="font-size: 12px; color: var(--text-muted)">topics</div>
+			</div>
+		</div>
+	}
+}
+
+templ RecentCards(cards []DailyCard) {
+	<h3>Recent Concept Cards</h3>
+	if len(cards) == 0 {
+		<p style="color: var(--text-muted); margin-top: 12px">No cards generated yet. Use /card in Telegram to get your first one!</p>
+	} else {
+		for _, card := range cards {
+			<div style="margin-top: 12px; padding: 12px; background: var(--surface-2); border-radius: 6px">
+				<div style="display: flex; justify-content: space-between; margin-bottom: 8px">
+					<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", card.TopicID)) }>
+						<strong>{ card.TopicName }</strong>
+					</a>
+					<span style="color: var(--text-muted); font-size: 12px">{ card.SentAt }</span>
+				</div>
+				<div class="card-content">{ truncateStr(card.CardContent, 300) }</div>
+			</div>
+		}
+	}
+}
+
+func heatmapClass(count int) string {
+	switch {
+	case count == 0:
+		return ""
+	case count <= 1:
+		return "heatmap-1"
+	case count <= 3:
+		return "heatmap-2"
+	case count <= 5:
+		return "heatmap-3"
+	default:
+		return "heatmap-4"
+	}
+}
+
+func truncateStr(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	return string(runes[:n]) + "..."
+}
