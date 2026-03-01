@@ -264,6 +264,7 @@ func convertDueTopics(topics []DueTopicSummary) []templates.DueTopicSummary {
 			TopicID:       t.TopicID,
 			TopicName:     t.TopicName,
 			Chapter:       t.Chapter,
+			SectionStart:  t.SectionStart,
 			StrengthLabel: t.StrengthLabel,
 			Stability:     t.Stability,
 		}

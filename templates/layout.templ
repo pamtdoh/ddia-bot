@@ -249,6 +249,20 @@ templ Layout(title, activePage string) {
 				}
 				.quiz-correct { color: var(--green); }
 				.quiz-incorrect { color: var(--red); }
+				.book-link {
+					font-size: 11px;
+					color: var(--accent);
+					text-decoration: none;
+					padding: 2px 8px;
+					border: 1px solid var(--accent);
+					border-radius: 12px;
+					white-space: nowrap;
+					transition: all 0.15s;
+				}
+				.book-link:hover {
+					background: var(--accent-dim);
+					text-decoration: none;
+				}
 				/* Learn More - WHOOP-inspired progressive disclosure */
 				.learn-more {
 					margin-top: 12px;
@@ -289,6 +303,7 @@ templ Layout(title, activePage string) {
 				<a href="/topics" class={ "nav-link", templ.KV("active", activePage == "topics") }>Topics</a>
 				<a href="/chapters" class={ "nav-link", templ.KV("active", activePage == "chapters") }>Chapters</a>
 				<a href="/reviews" class={ "nav-link", templ.KV("active", activePage == "reviews") }>Reviews</a>
+				<a href="/docs/ddia/#/" target="_blank" class="nav-link" style="margin-left: auto">Book</a>
 			</nav>
 			<div class="container">
 				{ children... }

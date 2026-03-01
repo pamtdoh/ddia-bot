@@ -111,6 +111,7 @@ type DueTopicSummary struct {
 	TopicID       string
 	TopicName     string
 	Chapter       int
+	SectionStart  string
 	StrengthLabel string
 	Stability     float64
 }

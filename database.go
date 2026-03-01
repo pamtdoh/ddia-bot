@@ -1077,7 +1077,7 @@ func (db *DB) GetMasteryScore() MasteryScore {
 // GetDueTopics returns topics that are currently due for review, ordered by urgency.
 func (db *DB) GetDueTopics() []DueTopicSummary {
 	rows, err := db.conn.Query(`
-		SELECT t.id, t.name, t.chapter, ts.stability, ts.card_state
+		SELECT t.id, t.name, t.chapter, t.section_start, ts.stability, ts.card_state
 		FROM topics t
 		JOIN topic_state ts ON t.id = ts.topic_id
 		WHERE ts.due IS NOT NULL AND ts.due <= datetime('now')
@@ -1091,7 +1091,7 @@ func (db *DB) GetDueTopics() []DueTopicSummary {
 	for rows.Next() {
 		var d DueTopicSummary
 		var cardState int
-		rows.Scan(&d.TopicID, &d.TopicName, &d.Chapter, &d.Stability, &cardState)
+		rows.Scan(&d.TopicID, &d.TopicName, &d.Chapter, &d.SectionStart, &d.Stability, &cardState)
 		d.StrengthLabel = StrengthClassification(d.Stability, cardState)
 		results = append(results, d)
 	}

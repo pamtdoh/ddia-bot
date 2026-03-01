@@ -64,12 +64,13 @@ templ TopicsTable(topics []TopicWithState) {
 				<th>State</th>
 				<th>Due</th>
 				<th>Times Seen</th>
+				<th></th>
 			</tr>
 		</thead>
 		<tbody>
 			if len(topics) == 0 {
 				<tr>
-					<td colspan="7" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
+					<td colspan="8" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
 				</tr>
 			}
 			for _, t := range topics {
@@ -95,6 +96,11 @@ templ TopicsTable(topics []TopicWithState) {
 						}
 					</td>
 					<td>{ fmt.Sprintf("%d", t.TimesSeen) }</td>
+					<td>
+						if t.SectionStart != "" {
+							<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class="book-link">Read</a>
+						}
+					</td>
 				</tr>
 			}
 		</tbody>

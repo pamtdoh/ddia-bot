@@ -1,270 +1,452 @@
 topics:
+  # ============================================================================
   # Chapter 1: Reliable, Scalable, and Maintainable Applications
+  # ============================================================================
+
+  # Hardware faults, software errors, human errors, and how to design for fault tolerance
+  # Book: "Reliability" section (p6–12)
   - id: reliability
     name: "Reliability"
     chapter: 1
     section_start: "Reliability"
-    section_end: "Scalability"
+    section_end: "Describing Load"
     related_topics: [scalability]
+
+  # Describing load (Twitter fan-out), describing performance, percentiles (p50/p95/p99),
+  # approaches for coping with load (scaling up vs out)
+  # Book: "Scalability" section — starts at "Describing Load" (p11–17)
   - id: scalability
     name: "Scalability"
     chapter: 1
-    section_start: "Scalability"
-    section_end: "Maintainability"
+    section_start: "Describing Load"
+    section_end: "Operability: Making Life Easy for Operations"
     related_topics: [reliability]
+
+  # Operability (easy for ops), simplicity (manage complexity via abstraction),
+  # evolvability (making change easy, Agile patterns)
+  # Book: "Maintainability" section — starts at "Operability" (p18–22)
   - id: maintainability
     name: "Maintainability"
     chapter: 1
-    section_start: "Maintainability"
+    section_start: "Operability: Making Life Easy for Operations"
     section_end: "Summary"
     related_topics: []
 
+  # ============================================================================
   # Chapter 2: Data Models and Query Languages
-  - id: relational-model
-    name: "Relational Model"
+  # ============================================================================
+
+  # Birth of NoSQL, object-relational mismatch, many-to-one/many-to-many,
+  # document vs relational trade-offs (schema flexibility, data locality, convergence)
+  # Book: "Relational Model Versus Document Model" (p28–42)
+  - id: relational-vs-document
+    name: "Relational vs Document Models"
     chapter: 2
     section_start: "Relational Model Versus Document Model"
-    section_end: "Are Document Databases Repeating History?"
-    related_topics: [document-model]
-  - id: document-model
-    name: "Document Model"
-    chapter: 2
-    section_start: "Relational Model Versus Document Model"
-    section_end: "Are Document Databases Repeating History?"
-    related_topics: [relational-model]
+    section_end: "Declarative Queries on the Web"
+    related_topics: [query-languages, graph-data-models]
+
+  # Declarative vs imperative queries (CSS vs JS analogy),
+  # MapReduce querying (MongoDB aggregation pipeline)
+  # Book: "Query Languages for Data" — starts at "Declarative Queries on the Web" (p42–48)
   - id: query-languages
     name: "Query Languages for Data"
     chapter: 2
-    section_start: "Query Languages for Data"
-    section_end: "Graph-Like Data Models"
-    related_topics: [graph-data-models]
+    section_start: "Declarative Queries on the Web"
+    section_end: "Property Graphs"
+    related_topics: [relational-vs-document, graph-data-models]
+
+  # Property graphs (Neo4j), Cypher query language, graph queries in SQL,
+  # triple-stores and SPARQL, Datalog
+  # Book: "Graph-Like Data Models" — starts at "Property Graphs" (p49–63)
   - id: graph-data-models
     name: "Graph-Like Data Models"
     chapter: 2
-    section_start: "Graph-Like Data Models"
+    section_start: "Property Graphs"
     section_end: "Summary"
-    related_topics: [query-languages]
+    related_topics: [query-languages, relational-vs-document]
 
+  # ============================================================================
   # Chapter 3: Storage and Retrieval
-  - id: log-structured-storage
-    name: "Log-Structured Storage"
-    chapter: 3
-    section_start: "Data Structures That Power Your Database"
-    section_end: "B-Trees"
-    related_topics: [lsm-trees, b-trees]
+  # ============================================================================
+
+  # Hash indexes (append-only log + in-memory hash map), SSTables and LSM-Trees,
+  # compaction strategies (size-tiered vs leveled), Bloom filters
+  # Book: starts at "Hash Indexes" under "Data Structures That Power Your Database" (p70–79)
   - id: lsm-trees
-    name: "LSM-Trees & SSTables"
+    name: "Log-Structured Storage & LSM-Trees"
     chapter: 3
-    section_start: "Data Structures That Power Your Database"
-    section_end: "B-Trees"
-    related_topics: [b-trees, column-oriented-storage]
+    section_start: "Hash Indexes"
+    section_end: "Making B-trees reliable"
+    related_topics: [b-trees, oltp-olap]
+
+  # B-tree structure (pages, branching factor), WAL for crash recovery, optimizations,
+  # comparing B-trees vs LSM-trees (write amplification, compaction overhead),
+  # other index structures (clustered, multi-column, full-text, in-memory DBs)
+  # Book: B-Trees through "Other Indexing Structures" — starts at "Making B-trees reliable" (p79–90)
   - id: b-trees
     name: "B-Trees"
     chapter: 3
-    section_start: "B-Trees"
-    section_end: "Other Indexing Structures"
-    related_topics: [lsm-trees, log-structured-storage]
-  - id: column-oriented-storage
+    section_start: "Making B-trees reliable"
+    section_end: "Data Warehousing"
+    related_topics: [lsm-trees, oltp-olap]
+
+  # OLTP vs OLAP workloads, data warehousing, ETL process,
+  # star and snowflake schemas (fact tables, dimension tables)
+  # Book: "Transaction Processing or Analytics?" — "Data Warehousing" through "Stars and Snowflakes" (p90–95)
+  - id: oltp-olap
+    name: "OLTP vs OLAP & Data Warehousing"
+    chapter: 3
+    section_start: "Data Warehousing"
+    section_end: "Column Compression"
+    related_topics: [column-storage, lsm-trees]
+
+  # Column compression (bitmap encoding, run-length encoding), sort order in column storage,
+  # writing to column stores, materialized views and data cubes
+  # Book: "Column-Oriented Storage" (p95–101)
+  - id: column-storage
     name: "Column-Oriented Storage"
     chapter: 3
-    section_start: "Column-Oriented Storage"
+    section_start: "Column Compression"
     section_end: "Summary"
-    related_topics: [lsm-trees]
+    related_topics: [oltp-olap]
 
+  # ============================================================================
   # Chapter 4: Encoding and Evolution
+  # ============================================================================
+
+  # Language-specific formats, JSON/XML/binary variants, Thrift & Protocol Buffers
+  # (field tags, schema evolution), Avro (writer's vs reader's schema)
+  # Book: "Formats for Encoding Data" (p112–127)
   - id: encoding-formats
     name: "Encoding Formats"
     chapter: 4
     section_start: "Formats for Encoding Data"
-    section_end: "Modes of Dataflow"
-    related_topics: [schema-evolution]
-  - id: schema-evolution
-    name: "Schema Evolution"
-    chapter: 4
-    section_start: "Formats for Encoding Data"
-    section_end: "Modes of Dataflow"
-    related_topics: [encoding-formats]
+    section_end: "Dataflow Through Databases"
+    related_topics: [dataflow-modes]
+
+  # Dataflow through databases (schema evolution over time), REST and RPC
+  # (evolution, API versioning), message-passing dataflow (brokers, actor model)
+  # Book: "Modes of Dataflow" — starts at "Dataflow Through Databases" (p128–138)
   - id: dataflow-modes
     name: "Modes of Dataflow"
     chapter: 4
-    section_start: "Modes of Dataflow"
+    section_start: "Dataflow Through Databases"
     section_end: "Summary"
-    related_topics: [message-passing]
+    related_topics: [encoding-formats, messaging-systems]
 
+  # ============================================================================
   # Chapter 5: Replication
+  # ============================================================================
+
+  # Sync vs async replication, setting up new followers, handling node outages
+  # (follower catch-up, leader failover), implementation of replication logs
+  # (statement-based, WAL shipping, logical log, trigger-based)
+  # Book: "Leaders and Followers" (p152–160)
   - id: leader-replication
     name: "Leaders and Followers"
     chapter: 5
     section_start: "Leaders and Followers"
-    section_end: "Problems with Replication Lag"
+    section_end: "Reading Your Own Writes"
     related_topics: [replication-lag, multi-leader]
+
+  # Reading your own writes, monotonic reads, consistent prefix reads,
+  # solutions for replication lag
+  # Book: "Problems with Replication Lag" — starts at "Reading Your Own Writes" (p161–167)
   - id: replication-lag
     name: "Problems with Replication Lag"
     chapter: 5
-    section_start: "Problems with Replication Lag"
+    section_start: "Reading Your Own Writes"
     section_end: "Multi-Leader Replication"
-    related_topics: [leader-replication, consistency-models]
+    related_topics: [leader-replication, linearizability]
+
+  # Use cases (multi-datacenter, offline clients, collaborative editing),
+  # handling write conflicts (detection, avoidance, resolution, CRDTs)
+  # Book: "Multi-Leader Replication" (p168–177)
   - id: multi-leader
     name: "Multi-Leader Replication"
     chapter: 5
     section_start: "Multi-Leader Replication"
-    section_end: "Leaderless Replication"
+    section_end: "Writing to the Database When a Node Is Down"
     related_topics: [leader-replication, leaderless]
+
+  # Writing when a node is down (read repair, anti-entropy), quorums (r + w > n),
+  # sloppy quorums and hinted handoff, detecting concurrent writes (LWW, version vectors)
+  # Book: "Leaderless Replication" — starts at "Writing to the Database When a Node Is Down" (p177–193)
   - id: leaderless
     name: "Leaderless Replication"
     chapter: 5
-    section_start: "Leaderless Replication"
+    section_start: "Writing to the Database When a Node Is Down"
     section_end: "Summary"
-    related_topics: [multi-leader, consistency-models]
+    related_topics: [multi-leader, linearizability]
 
+  # ============================================================================
   # Chapter 6: Partitioning
+  # ============================================================================
+
+  # Partitioning by key range (sorted, good for range scans),
+  # partitioning by hash of key (even distribution, lose sort order), hot spots
+  # Book: "Partitioning of Key-Value Data" (p199–204)
   - id: partitioning-strategies
     name: "Partitioning Strategies"
     chapter: 6
     section_start: "Partitioning of Key-Value Data"
-    section_end: "Partitioning and Secondary Indexes"
+    section_end: "Partitioning Secondary Indexes by Document"
     related_topics: [secondary-index-partitioning, rebalancing]
+
+  # Partitioning secondary indexes by document (local index) vs by term (global index),
+  # trade-offs between scatter/gather and index maintenance
+  # Book: "Partitioning and Secondary Indexes" (p204–209)
   - id: secondary-index-partitioning
     name: "Partitioning and Secondary Indexes"
     chapter: 6
-    section_start: "Partitioning and Secondary Indexes"
+    section_start: "Partitioning Secondary Indexes by Document"
     section_end: "Rebalancing Partitions"
-    related_topics: [partitioning-strategies]
+    related_topics: [partitioning-strategies, rebalancing]
+
+  # Rebalancing strategies (fixed partitions, dynamic, proportional to nodes),
+  # automatic vs manual rebalancing, request routing (ZooKeeper, gossip)
+  # Book: "Rebalancing Partitions" through "Request Routing" (p209–217)
   - id: rebalancing
-    name: "Rebalancing Partitions"
+    name: "Rebalancing and Request Routing"
     chapter: 6
     section_start: "Rebalancing Partitions"
     section_end: "Summary"
-    related_topics: [partitioning-strategies]
+    related_topics: [partitioning-strategies, secondary-index-partitioning]
 
+  # ============================================================================
   # Chapter 7: Transactions
+  # ============================================================================
+
+  # ACID meaning (atomicity ≠ abort, consistency is app concern, isolation, durability),
+  # single-object vs multi-object operations, error handling and retries
+  # Book: "The Slippery Concept of a Transaction" (p222–232)
   - id: transaction-concepts
     name: "Transaction Concepts & ACID"
     chapter: 7
     section_start: "The Slippery Concept of a Transaction"
-    section_end: "Weak Isolation Levels"
+    section_end: "Read Committed"
     related_topics: [weak-isolation, serializability]
+
+  # Read committed (no dirty reads/writes), snapshot isolation (MVCC),
+  # preventing lost updates (atomic ops, compare-and-set), write skew and phantoms
+  # Book: "Weak Isolation Levels" — starts at "Read Committed" (p233–251)
   - id: weak-isolation
     name: "Weak Isolation Levels"
     chapter: 7
-    section_start: "Weak Isolation Levels"
+    section_start: "Read Committed"
     section_end: "Serializability"
     related_topics: [transaction-concepts, serializability]
+
+  # Actual serial execution (stored procedures, partitioning), two-phase locking
+  # (shared/exclusive locks, predicate locks, index-range locks), SSI (detecting
+  # stale MVCC reads and writes affecting prior reads)
+  # Book: "Serializability" (p251–266)
   - id: serializability
     name: "Serializability"
     chapter: 7
     section_start: "Serializability"
     section_end: "Summary"
-    related_topics: [weak-isolation, two-phase-locking]
-  - id: two-phase-locking
-    name: "Two-Phase Locking & SSI"
-    chapter: 7
-    section_start: "Two-Phase Locking (2PL)"
-    section_end: "Summary"
-    related_topics: [serializability]
+    related_topics: [weak-isolation, transaction-concepts]
 
+  # ============================================================================
   # Chapter 8: The Trouble with Distributed Systems
+  # ============================================================================
+
+  # Faults and partial failures, network faults in practice, detecting faults,
+  # timeouts and unbounded delays, synchronous vs asynchronous networks
+  # Book: "Faults and Partial Failures" through "Unreliable Networks" (p274–287)
   - id: unreliable-networks
     name: "Unreliable Networks"
     chapter: 8
     section_start: "Faults and Partial Failures"
     section_end: "Unreliable Clocks"
-    related_topics: [unreliable-clocks, network-partitions]
+    related_topics: [unreliable-clocks, knowledge-truth-lies]
+
+  # Time-of-day vs monotonic clocks, clock synchronization and accuracy,
+  # timestamps for ordering events, confidence intervals (Google TrueTime),
+  # process pauses (GC, context switches, page faults)
+  # Book: "Unreliable Clocks" (p287–299)
   - id: unreliable-clocks
     name: "Unreliable Clocks"
     chapter: 8
     section_start: "Unreliable Clocks"
     section_end: "Knowledge, Truth, and Lies"
-    related_topics: [unreliable-networks, logical-clocks]
-  - id: logical-clocks
-    name: "Logical Clocks & Ordering"
-    chapter: 8
-    section_start: "Unreliable Clocks"
-    section_end: "Knowledge, Truth, and Lies"
-    related_topics: [unreliable-clocks, causality-ordering]
-  - id: network-partitions
+    related_topics: [unreliable-networks, causality-ordering]
+
+  # Truth defined by the majority (quorum), fencing tokens, Byzantine faults,
+  # system models (synchronous/partially synchronous/asynchronous,
+  # crash-stop/crash-recovery/Byzantine), safety and liveness
+  # Book: "Knowledge, Truth, and Lies" (p300–312)
+  - id: knowledge-truth-lies
     name: "Knowledge, Truth, and Lies"
     chapter: 8
     section_start: "Knowledge, Truth, and Lies"
     section_end: "Summary"
-    related_topics: [unreliable-networks, consensus]
+    related_topics: [unreliable-networks, unreliable-clocks, consensus]
 
+  # ============================================================================
   # Chapter 9: Consistency and Consensus
-  - id: consistency-models
-    name: "Consistency Guarantees"
-    chapter: 9
-    section_start: "Consistency Guarantees"
-    section_end: "Ordering Guarantees"
-    related_topics: [linearizability, causality-ordering]
+  # ============================================================================
+
+  # Consistency guarantees spectrum, what makes a system linearizable (recency guarantee),
+  # relying on linearizability (locking, leader election, uniqueness constraints),
+  # the cost of linearizability, the CAP theorem and its limitations
+  # Book: "Consistency Guarantees" through "Linearizability" (p321–338)
   - id: linearizability
     name: "Linearizability"
     chapter: 9
-    section_start: "Linearizability"
+    section_start: "Consistency Guarantees"
     section_end: "Ordering Guarantees"
-    related_topics: [consistency-models, consensus]
+    related_topics: [causality-ordering, consensus]
+
+  # Causal vs total ordering, Lamport timestamps, sequence number ordering,
+  # total order broadcast and its relationship to consensus,
+  # implementing linearizable storage using total order broadcast
+  # Book: "Ordering Guarantees" (p339–355)
   - id: causality-ordering
     name: "Ordering and Causality"
     chapter: 9
     section_start: "Ordering Guarantees"
-    section_end: "Distributed Transactions and Consensus"
-    related_topics: [linearizability, logical-clocks]
-  - id: consensus
-    name: "Consensus"
-    chapter: 9
-    section_start: "Distributed Transactions and Consensus"
-    section_end: "Summary"
-    related_topics: [linearizability, two-phase-locking]
+    section_end: "Atomic Commit and Two-Phase Commit (2PC)"
+    related_topics: [linearizability, unreliable-clocks, consensus]
 
+  # Two-phase commit (2PC) protocol, coordinator failure and in-doubt transactions,
+  # XA transactions, distributed transactions in practice and their limitations
+  # Book: "Distributed Transactions and Consensus" — 2PC sections (p354–364)
+  - id: distributed-transactions
+    name: "Distributed Transactions & 2PC"
+    chapter: 9
+    section_start: "Atomic Commit and Two-Phase Commit (2PC)"
+    section_end: "Consensus algorithms and total order broadcast"
+    related_topics: [consensus, linearizability]
+
+  # Fault-tolerant consensus (Raft, Paxos, Zab), epoch numbering and quorums,
+  # limitations of consensus, membership and coordination services (ZooKeeper, etcd),
+  # allocating work to nodes, service discovery
+  # Book: "Fault-Tolerant Consensus" through "Membership and Coordination Services" (p364–375)
+  - id: consensus
+    name: "Consensus & Coordination"
+    chapter: 9
+    section_start: "Consensus algorithms and total order broadcast"
+    section_end: "Summary"
+    related_topics: [distributed-transactions, linearizability]
+
+  # ============================================================================
   # Chapter 10: Batch Processing
+  # ============================================================================
+
+  # Simple log analysis with Unix tools (awk, sort, uniq), the Unix philosophy
+  # (composability, uniform interface, separation of logic and wiring)
+  # Book: "Batch Processing with Unix Tools" (p391–399)
   - id: unix-batch
     name: "Batch Processing with Unix Tools"
     chapter: 10
     section_start: "Batch Processing with Unix Tools"
     section_end: "MapReduce and Distributed Filesystems"
     related_topics: [mapreduce]
+
+  # HDFS, MapReduce job execution, reduce-side joins (sort-merge joins),
+  # map-side joins (broadcast, partitioned, merge), output of batch workflows
+  # Book: "MapReduce and Distributed Filesystems" (p399–418)
   - id: mapreduce
     name: "MapReduce"
     chapter: 10
     section_start: "MapReduce and Distributed Filesystems"
-    section_end: "Beyond MapReduce"
+    section_end: "Comparing Hadoop to Distributed Databases"
     related_topics: [unix-batch, beyond-mapreduce]
+
+  # Hadoop vs MPP databases, materialization of intermediate state,
+  # dataflow engines (Spark, Flink, Tez), graphs and iterative processing (Pregel),
+  # high-level APIs and move toward declarative
+  # Book: "Beyond MapReduce" — starts at "Comparing Hadoop to Distributed Databases" (p418–432)
   - id: beyond-mapreduce
     name: "Beyond MapReduce"
     chapter: 10
-    section_start: "Beyond MapReduce"
+    section_start: "Comparing Hadoop to Distributed Databases"
     section_end: "Summary"
-    related_topics: [mapreduce, stream-joins]
+    related_topics: [mapreduce, stream-processing]
 
+  # ============================================================================
   # Chapter 11: Stream Processing
-  - id: message-passing
+  # ============================================================================
+
+  # Direct messaging vs message brokers, partitioned logs (Kafka-style),
+  # logs vs traditional messaging, consumer offsets, replaying messages
+  # Book: "Transmitting Event Streams" — "Messaging Systems" (p440–455)
+  - id: messaging-systems
     name: "Messaging Systems"
     chapter: 11
     section_start: "Transmitting Event Streams"
-    section_end: "Databases and Streams"
-    related_topics: [event-sourcing, dataflow-modes]
-  - id: event-sourcing
-    name: "Event Sourcing & Change Data Capture"
+    section_end: "Keeping Systems in Sync"
+    related_topics: [change-data-capture, dataflow-modes]
+
+  # Keeping systems in sync, change data capture (implementing CDC, log compaction),
+  # event sourcing (commands vs events, deriving state from event log),
+  # advantages of immutability, limitations
+  # Book: "Databases and Streams" — "Change Data Capture" through "Event Sourcing" (p455–473)
+  - id: change-data-capture
+    name: "Change Data Capture & Event Sourcing"
     chapter: 11
-    section_start: "Databases and Streams"
+    section_start: "Keeping Systems in Sync"
     section_end: "Processing Streams"
-    related_topics: [message-passing, stream-joins]
-  - id: stream-joins
-    name: "Stream Processing & Joins"
+    related_topics: [messaging-systems, stream-processing]
+
+  # Uses of stream processing (CEP, analytics, materialized views, search on streams),
+  # reasoning about time (event time vs processing time, windowing),
+  # stream joins (stream-stream, stream-table, table-table), fault tolerance
+  # Book: "Processing Streams" (p473–492)
+  - id: stream-processing
+    name: "Stream Processing"
     chapter: 11
     section_start: "Processing Streams"
     section_end: "Summary"
-    related_topics: [event-sourcing, beyond-mapreduce]
+    related_topics: [change-data-capture, beyond-mapreduce]
 
+  # ============================================================================
   # Chapter 12: The Future of Data Systems
+  # ============================================================================
+
+  # Combining specialized tools by deriving data, reasoning about dataflows,
+  # derived data vs distributed transactions, Lambda and Kappa architectures,
+  # unifying batch and stream processing
+  # Book: "Data Integration" (p495–510)
   - id: data-integration
     name: "Data Integration"
     chapter: 12
     section_start: "Data Integration"
-    section_end: "Unbundling Databases"
-    related_topics: [unbundling-databases]
+    section_end: "Composing Data Storage Technologies"
+    related_topics: [unbundling-databases, stream-processing]
+
+  # Composing storage technologies (federation vs unbundling), the meta-database,
+  # designing applications around dataflow (separation of code and state,
+  # stream processors as services, materialized views, end-to-end event streams)
+  # Book: "Unbundling Databases" — "Composing Data Storage Technologies" (p510–528)
   - id: unbundling-databases
     name: "Unbundling Databases"
     chapter: 12
-    section_start: "Unbundling Databases"
+    section_start: "Composing Data Storage Technologies"
+    section_end: "Aiming for Correctness"
+    related_topics: [data-integration, correctness]
+
+  # The end-to-end argument for databases (exactly-once, duplicate suppression,
+  # operation identifiers), enforcing constraints asynchronously,
+  # timeliness vs integrity, coordination-avoiding data systems, auditability
+  # Book: "Aiming for Correctness" (p528–546)
+  - id: correctness
+    name: "Aiming for Correctness"
+    chapter: 12
+    section_start: "Aiming for Correctness"
+    section_end: "Predictive Analytics"
+    related_topics: [unbundling-databases, distributed-transactions]
+
+  # Predictive analytics and bias/discrimination, privacy and surveillance,
+  # consent and freedom of choice, data as power, ethical responsibilities
+  # of data system designers
+  # Book: "Doing the Right Thing" — "Predictive Analytics" (p546–560)
+  - id: ethics
+    name: "Ethics & Doing the Right Thing"
+    chapter: 12
+    section_start: "Predictive Analytics"
     section_end: "Summary"
-    related_topics: [data-integration, event-sourcing]
+    related_topics: [correctness]

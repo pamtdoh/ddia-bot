@@ -82,7 +82,7 @@ templ ReviewsPage(view ReviewsPageView) {
 									{ e.TopicName }
 								</a>
 							</td>
-							<td>{ truncateStr(e.Question, 80) }</td>
+							<td>@ReviewEntryDetail(e)</td>
 							<td>
 								if e.Rating > 0 {
 									@RatingBadge(e.Rating)

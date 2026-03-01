@@ -32,7 +32,7 @@ You have read access to a SQLite database at: %s
 
 ### Schema
 
-**topics** — topic registry (41 topics across 12 chapters)
+**topics** — topic registry (42 topics across 12 chapters)
 - id TEXT PK, name TEXT, chapter INTEGER, section_start TEXT, section_end TEXT, related_topics TEXT (JSON array), sort_order INTEGER
 
 **topic_state** — per-topic learning state with FSRS scheduling
@@ -251,6 +251,25 @@ User's persistent notes:
 
 	if webBaseURL != "" {
 		sb.WriteString(fmt.Sprintf("\n## Web Dashboard\nThe study dashboard is available at: %s\nYou can share this link with the user when discussing their progress.\n", webBaseURL))
+
+		sb.WriteString(fmt.Sprintf(`
+## DDIA Book (Web Version)
+
+The full DDIA book is available as a web reader at: %s/docs/ddia/#/
+
+### Constructing Deep Links
+- Chapter page: %s/docs/ddia/#/chNN (e.g. %s/docs/ddia/#/ch01)
+- Section deep link: %s/docs/ddia/#/chNN?id=SLUG
+- Slug format: lowercase the section heading, replace spaces with hyphens, strip special characters
+  - Example: "Reliability" → %s/docs/ddia/#/ch01?id=reliability
+  - Example: "Knowledge, Truth, and Belief" → %s/docs/ddia/#/ch08?id=knowledge-truth-and-belief
+
+### When to Include Book Links
+- When presenting concept cards — link to the relevant section
+- During reviews — include a "Read in Book" link so the user can refresh their memory
+- When discussing a specific topic — link to its chapter/section
+- Format for Telegram: [Read in Book](%s/docs/ddia/#/ch01?id=reliability)
+`, webBaseURL, webBaseURL, webBaseURL, webBaseURL, webBaseURL, webBaseURL, webBaseURL))
 	}
 
 	return sb.String()

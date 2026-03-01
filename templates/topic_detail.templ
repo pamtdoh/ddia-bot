@@ -101,6 +101,9 @@ templ TopicDetailPage(view TopicDetailView) {
 							{ " → " + view.Topic.SectionEnd }
 						}
 					</p>
+					<p style="margin-top: 8px">
+						<a href={ templ.SafeURL(BookURL(view.Topic.Chapter, view.Topic.SectionStart)) } target="_blank" class="book-link">Read in Book →</a>
+					</p>
 				</div>
 			}
 		</div>
@@ -159,17 +162,7 @@ templ TopicDetailPage(view TopicDetailView) {
 							for _, q := range view.Quizzes {
 								<tr>
 									<td>
-										<details>
-											<summary style="cursor: pointer; font-size: 13px">{ truncateStr(q.Question, 80) }</summary>
-											<div style="padding: 8px; margin-top: 4px; background: var(--surface-2); border-radius: 4px; font-size: 12px">
-												if q.UserAnswer != "" {
-													<p><strong>Recalled:</strong> { truncateStr(q.UserAnswer, 300) }</p>
-												}
-												if q.AIFeedback != "" {
-													<p style="margin-top: 4px"><strong>Feedback:</strong> { truncateStr(q.AIFeedback, 300) }</p>
-												}
-											</div>
-										</details>
+										@ReviewEntryDetail(q)
 									</td>
 									<td>
 										if q.Rating > 0 {

@@ -3,6 +3,7 @@ package templates
 import (
 	"fmt"
 	"encoding/json"
+	"strings"
 )
 
 // StatusBadge renders a topic status badge.
@@ -84,11 +85,53 @@ templ LearnMore(title, content string) {
 	</details>
 }
 
+// ReviewEntryDetail renders an expandable review entry with question, user answer, and AI feedback.
+templ ReviewEntryDetail(q QuizLogEntry) {
+	<details>
+		<summary style="cursor: pointer; font-size: 13px">{ truncateStr(q.Question, 80) }</summary>
+		<div style="padding: 8px; margin-top: 4px; background: var(--surface-2); border-radius: 4px; font-size: 12px">
+			if q.UserAnswer != "" {
+				<p><strong>Recalled:</strong> { truncateStr(q.UserAnswer, 300) }</p>
+			}
+			if q.AIFeedback != "" {
+				<p style="margin-top: 4px"><strong>Feedback:</strong> { truncateStr(q.AIFeedback, 300) }</p>
+			}
+		</div>
+	</details>
+}
+
 // ProgressBar renders a percentage progress bar.
 templ ProgressBar(pct float64, color string) {
 	<div class="progress-bar">
 		<div class="progress-fill" style={ fmt.Sprintf("width: %.0f%%; background: var(--%s)", clampPct(pct), color) }></div>
 	</div>
+}
+
+// BookURL generates a Docsify deep link to a specific section within a chapter.
+// Docsify slugs headers as lowercase with hyphens, stripping special chars.
+func BookURL(chapter int, sectionStart string) string {
+	slug := strings.ToLower(sectionStart)
+	slug = strings.ReplaceAll(slug, " ", "-")
+	// Strip characters that Docsify removes from slugs
+	var clean []byte
+	for i := 0; i < len(slug); i++ {
+		c := slug[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
+			clean = append(clean, c)
+		}
+	}
+	slug = string(clean)
+	// Collapse multiple hyphens
+	for strings.Contains(slug, "--") {
+		slug = strings.ReplaceAll(slug, "--", "-")
+	}
+	slug = strings.Trim(slug, "-")
+	return fmt.Sprintf("/docs/ddia/#/ch%02d?id=%s", chapter, slug)
+}
+
+// ChapterBookURL generates a Docsify link to a chapter's top-level page.
+func ChapterBookURL(chapter int) string {
+	return fmt.Sprintf("/docs/ddia/#/ch%02d", chapter)
 }
 
 func clampPct(pct float64) float64 {

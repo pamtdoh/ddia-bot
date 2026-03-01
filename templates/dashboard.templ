@@ -105,6 +105,7 @@ templ Dashboard(summary DashboardSummary) {
 											{ t.TopicName }
 										</a>
 										<span style="font-size: 11px; color: var(--text-muted); margin-left: 4px">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
+										<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class="book-link" style="margin-left: 4px">Book</a>
 									</div>
 									<div style="display: flex; align-items: center; gap: 8px">
 										<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
