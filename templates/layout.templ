@@ -7,10 +7,17 @@ templ Layout(title, activePage string) {
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ title }</title>
+			<script>
+				(function() {
+					var t = localStorage.getItem('theme');
+					if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+					document.documentElement.setAttribute('data-theme', t);
+				})();
+			</script>
 			<script src="https://unpkg.com/htmx.org@2.0.4"></script>
 			<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 			<style>
-				:root {
+				:root, [data-theme="dark"] {
 					--bg: #0d1117;
 					--surface: #161b22;
 					--surface-2: #1c2129;
@@ -24,6 +31,29 @@ templ Layout(title, activePage string) {
 					--orange: #e3b341;
 					--red: #f85149;
 					--purple: #bc8cff;
+					--heatmap-1: #0e4429;
+					--heatmap-2: #006d32;
+					--heatmap-3: #26a641;
+					--heatmap-4: #39d353;
+				}
+				[data-theme="light"] {
+					--bg: #ffffff;
+					--surface: #f6f8fa;
+					--surface-2: #eaeef2;
+					--border: #d0d7de;
+					--text: #1f2328;
+					--text-muted: #656d76;
+					--accent: #0969da;
+					--accent-dim: #0969da1a;
+					--green: #1a7f37;
+					--yellow: #9a6700;
+					--orange: #bc4c00;
+					--red: #cf222e;
+					--purple: #8250df;
+					--heatmap-1: #9be9a8;
+					--heatmap-2: #40c463;
+					--heatmap-3: #30a14e;
+					--heatmap-4: #216e39;
 				}
 				* { margin: 0; padding: 0; box-sizing: border-box; }
 				body {
@@ -63,6 +93,22 @@ templ Layout(title, activePage string) {
 				.nav-link.active {
 					color: var(--text);
 					border-bottom-color: var(--accent);
+				}
+				.theme-toggle {
+					background: none;
+					border: 1px solid var(--border);
+					color: var(--text-muted);
+					cursor: pointer;
+					padding: 4px 8px;
+					border-radius: 6px;
+					font-size: 16px;
+					line-height: 1;
+					transition: all 0.15s;
+					margin-left: 8px;
+				}
+				.theme-toggle:hover {
+					color: var(--text);
+					border-color: var(--text-muted);
 				}
 				.container {
 					max-width: 1200px;
@@ -111,19 +157,19 @@ templ Layout(title, activePage string) {
 					font-weight: 500;
 				}
 				.badge-unseen { background: var(--border); color: var(--text-muted); }
-				.badge-learning { background: #d2992233; color: var(--yellow); }
-				.badge-needs-review { background: #f8514933; color: var(--red); }
-				.badge-solid { background: #3fb95033; color: var(--green); }
+				.badge-learning { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
+				.badge-needs-review { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+				.badge-solid { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
 				/* FSRS Strength badges */
-				.badge-critical { background: #f8514933; color: var(--red); }
-				.badge-weak { background: #e3b34133; color: var(--orange); }
-				.badge-moderate { background: #d2992233; color: var(--yellow); }
-				.badge-strong { background: #3fb95033; color: var(--green); }
+				.badge-critical { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+				.badge-weak { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+				.badge-moderate { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
+				.badge-strong { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
 				/* FSRS Rating badges */
-				.badge-again { background: #f8514933; color: var(--red); }
-				.badge-hard { background: #e3b34133; color: var(--orange); }
-				.badge-good { background: #d2992233; color: var(--yellow); }
-				.badge-easy { background: #3fb95033; color: var(--green); }
+				.badge-again { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+				.badge-hard { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+				.badge-good { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
+				.badge-easy { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
 				table {
 					width: 100%;
 					border-collapse: collapse;
@@ -212,10 +258,10 @@ templ Layout(title, activePage string) {
 					border-radius: 2px;
 					background: var(--border);
 				}
-				.heatmap-1 { background: #0e4429; }
-				.heatmap-2 { background: #006d32; }
-				.heatmap-3 { background: #26a641; }
-				.heatmap-4 { background: #39d353; }
+				.heatmap-1 { background: var(--heatmap-1); }
+				.heatmap-2 { background: var(--heatmap-2); }
+				.heatmap-3 { background: var(--heatmap-3); }
+				.heatmap-4 { background: var(--heatmap-4); }
 				.chart-container {
 					position: relative;
 					width: 100%;
@@ -304,11 +350,75 @@ templ Layout(title, activePage string) {
 				<a href="/chapters" class={ "nav-link", templ.KV("active", activePage == "chapters") }>Chapters</a>
 				<a href="/reviews" class={ "nav-link", templ.KV("active", activePage == "reviews") }>Reviews</a>
 				<a href="/docs/ddia/#/" target="_blank" class="nav-link" style="margin-left: auto">Book</a>
+				<button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+					<span id="theme-icon"></span>
+				</button>
 			</nav>
 			<div class="container">
 				{ children... }
 			</div>
 			<script>
+				function getThemeColors() {
+					var s = getComputedStyle(document.documentElement);
+					return {
+						text: s.getPropertyValue('--text').trim(),
+						muted: s.getPropertyValue('--text-muted').trim(),
+						border: s.getPropertyValue('--border').trim(),
+						accent: s.getPropertyValue('--accent').trim(),
+						accentDim: s.getPropertyValue('--accent-dim').trim(),
+						green: s.getPropertyValue('--green').trim(),
+						yellow: s.getPropertyValue('--yellow').trim(),
+						orange: s.getPropertyValue('--orange').trim(),
+						red: s.getPropertyValue('--red').trim(),
+						purple: s.getPropertyValue('--purple').trim()
+					};
+				}
+
+				function patchChartConfig(config) {
+					var c = getThemeColors();
+					// Map hardcoded dark-theme hex values to current theme colors
+					var colorMap = {
+						'#3fb950': c.green,
+						'#30363d': c.border,
+						'#f85149': c.red,
+						'#e3b341': c.orange,
+						'#d29922': c.yellow,
+						'#58a6ff': c.accent,
+						'#58a6ff33': c.accentDim,
+						'#8b949e': c.muted,
+						'#bc8cff': c.purple
+					};
+					function mapColor(val) {
+						if (typeof val !== 'string') return val;
+						return colorMap[val.toLowerCase()] || val;
+					}
+					function mapColors(val) {
+						if (Array.isArray(val)) return val.map(mapColor);
+						return mapColor(val);
+					}
+					// Patch dataset colors
+					if (config.data && config.data.datasets) {
+						config.data.datasets.forEach(function(ds) {
+							['backgroundColor', 'borderColor', 'pointBackgroundColor', 'pointBorderColor'].forEach(function(prop) {
+								if (ds[prop] !== undefined) ds[prop] = mapColors(ds[prop]);
+							});
+						});
+					}
+					// Patch scale ticks, grid, and legend colors
+					if (config.options && config.options.scales) {
+						Object.keys(config.options.scales).forEach(function(key) {
+							var scale = config.options.scales[key];
+							if (scale.ticks) scale.ticks.color = c.muted;
+							if (scale.grid && scale.grid.color) scale.grid.color = c.border;
+							if (scale.title && scale.title.display) scale.title.color = c.muted;
+						});
+					}
+					if (config.options && config.options.plugins && config.options.plugins.legend && config.options.plugins.legend.labels) {
+						config.options.plugins.legend.labels.color = c.muted;
+					}
+					return config;
+				}
+
 				function initCharts(root) {
 					if (!root) root = document;
 					root.querySelectorAll('.chart-container[data-chart]').forEach(function(el) {
@@ -317,9 +427,26 @@ templ Layout(title, activePage string) {
 						var existing = Chart.getChart(canvas);
 						if (existing) existing.destroy();
 						var config = JSON.parse(el.getAttribute('data-chart'));
+						patchChartConfig(config);
 						new Chart(canvas, config);
 					});
 				}
+
+				function updateThemeIcon() {
+					var icon = document.getElementById('theme-icon');
+					if (icon) icon.textContent = document.documentElement.getAttribute('data-theme') === 'light' ? '\u263E' : '\u2600';
+				}
+
+				function toggleTheme() {
+					var current = document.documentElement.getAttribute('data-theme');
+					var next = current === 'light' ? 'dark' : 'light';
+					document.documentElement.setAttribute('data-theme', next);
+					localStorage.setItem('theme', next);
+					updateThemeIcon();
+					initCharts(document.body);
+				}
+
+				updateThemeIcon();
 				initCharts(document.body);
 				document.body.addEventListener('htmx:afterSwap', function(evt) { initCharts(evt.detail.target); });
 			</script>
