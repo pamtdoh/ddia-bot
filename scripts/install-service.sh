@@ -33,6 +33,7 @@ cp "$PROJECT_DIR/dbhelper" "$INSTALL_DIR/dbhelper"
 # Copy topics and docs
 cp "$PROJECT_DIR/topics.yaml" "$INSTALL_DIR/topics.yaml"
 if [ -d "$PROJECT_DIR/docs" ]; then
+    rm -rf "$INSTALL_DIR/docs"
     cp -r "$PROJECT_DIR/docs" "$INSTALL_DIR/docs"
 fi
 

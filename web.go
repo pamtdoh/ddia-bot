@@ -85,6 +85,9 @@ func StartWeb(db *DB, port string) {
 		templates.TopicsTable(view.Topics).Render(r.Context(), w)
 	})
 
+	// Serve docs (DDIA book at /docs/ddia/)
+	mux.Handle("GET /docs/", http.StripPrefix("/docs/", http.FileServer(http.Dir("docs"))))
+
 	addr := fmt.Sprintf(":%s", port)
 	log.Printf("web dashboard starting on http://localhost%s", addr)
 	go func() {
