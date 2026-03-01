@@ -320,7 +320,7 @@ func (b *Bot) handleExport(chatID int64) {
 }
 
 func (b *Bot) handleConversation(chatID int64, text string) {
-	thinkingID := b.sendMessageReturningID(chatID, "Thinking...")
+	thinkingID := b.sendMessageReturningID(chatID, "🤔")
 
 	if err := b.db.SaveChatMessage("user", text); err != nil {
 		log.Printf("save user message: %v", err)
