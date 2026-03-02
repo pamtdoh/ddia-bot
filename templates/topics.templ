@@ -88,7 +88,7 @@ templ TopicsTable(topics []TopicWithState) {
 					</td>
 					<td>@StrengthBadge(t.StrengthLabel)</td>
 					<td>@CardStateBadge(t.CardState)</td>
-					<td style="font-size: 12px; color: var(--text-muted)">
+					<td style="font-size: 13px; color: var(--text-muted)">
 						if t.Due != nil {
 							{ *t.Due }
 						} else {

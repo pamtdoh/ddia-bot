@@ -134,7 +134,7 @@ templ TopicDetailPage(view TopicDetailView) {
 							<div style="margin-top: 8px; display: flex; gap: 6px">
 								@StrengthBadge(rel.StrengthLabel)
 								if rel.Stability > 0 {
-									<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", rel.Stability) }</span>
+									<span style="font-size: 12px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", rel.Stability) }</span>
 								}
 							</div>
 						</div>
@@ -160,10 +160,8 @@ templ TopicDetailPage(view TopicDetailView) {
 						</thead>
 						<tbody>
 							for _, q := range view.Quizzes {
-								<tr>
-									<td>
-										@ReviewEntryDetail(q)
-									</td>
+								<tr class="review-summary" onclick="toggleReviewDetail(this)">
+									<td style="cursor:pointer"><span class="expand-indicator">▶</span> { truncateStr(q.Question, 80) }</td>
 									<td>
 										if q.Rating > 0 {
 											@RatingBadge(q.Rating)
@@ -171,7 +169,19 @@ templ TopicDetailPage(view TopicDetailView) {
 											@QuizResultBadge(q.Correct)
 										}
 									</td>
-									<td style="color: var(--text-muted); font-size: 12px; white-space: nowrap">{ q.Timestamp }</td>
+									<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ q.Timestamp }</td>
+								</tr>
+								<tr class="review-detail" style="display:none">
+									<td colspan="3">
+										<div class="review-detail-content">
+											if q.UserAnswer != "" {
+												<p><strong>Recalled:</strong> { q.UserAnswer }</p>
+											}
+											if q.AIFeedback != "" {
+												<p style="margin-top: 4px"><strong>Feedback:</strong> { q.AIFeedback }</p>
+											}
+										</div>
+									</td>
 								</tr>
 							}
 						</tbody>
@@ -196,7 +206,7 @@ templ TopicDetailPage(view TopicDetailView) {
 									<div style="flex: 1; font-size: 13px">{ point.Content }</div>
 									@SourceBadge(point.Source)
 								</div>
-								<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px">
+								<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px">
 									Updated: { point.UpdatedAt }
 								</div>
 							</li>

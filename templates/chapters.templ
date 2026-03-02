@@ -36,7 +36,7 @@ templ ChaptersPage(chapters []ChapterProgress) {
 								</a>
 								<div style="display: flex; align-items: center; gap: 6px">
 									if t.Stability > 0 {
-										<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
+										<span style="font-size: 12px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
 									}
 									@StrengthBadge(t.StrengthLabel)
 								</div>

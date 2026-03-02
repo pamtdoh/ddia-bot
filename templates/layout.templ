@@ -296,7 +296,7 @@ templ Layout(title, activePage string) {
 				.quiz-correct { color: var(--green); }
 				.quiz-incorrect { color: var(--red); }
 				.book-link {
-					font-size: 11px;
+					font-size: 12px;
 					color: var(--accent);
 					text-decoration: none;
 					padding: 2px 8px;
@@ -316,7 +316,7 @@ templ Layout(title, activePage string) {
 					padding-top: 8px;
 				}
 				.learn-more-toggle {
-					font-size: 12px;
+					font-size: 13px;
 					color: var(--accent);
 					cursor: pointer;
 					list-style: none;
@@ -325,7 +325,7 @@ templ Layout(title, activePage string) {
 				.learn-more-toggle::-webkit-details-marker { display: none; }
 				.learn-more-toggle:hover { text-decoration: underline; }
 				.learn-more-content {
-					font-size: 12px;
+					font-size: 13px;
 					color: var(--text-muted);
 					margin-top: 8px;
 					line-height: 1.6;
@@ -339,6 +339,26 @@ templ Layout(title, activePage string) {
 				}
 				details summary {
 					cursor: pointer;
+				}
+				/* Review detail expand/collapse */
+				.review-summary { cursor: pointer; }
+				.review-detail:hover { background: transparent; }
+				.review-detail-content {
+					padding: 12px 16px;
+					background: var(--surface-2);
+					border-radius: 6px;
+					font-size: 13px;
+					line-height: 1.6;
+					white-space: pre-wrap;
+				}
+				.expand-indicator {
+					display: inline-block;
+					font-size: 12px;
+					width: 14px;
+					transition: transform 0.15s;
+				}
+				.review-summary.expanded .expand-indicator {
+					transform: rotate(90deg);
 				}
 			</style>
 		</head>
@@ -444,6 +464,14 @@ templ Layout(title, activePage string) {
 					localStorage.setItem('theme', next);
 					updateThemeIcon();
 					initCharts(document.body);
+				}
+
+				function toggleReviewDetail(summaryRow) {
+					var detailRow = summaryRow.nextElementSibling;
+					if (!detailRow || !detailRow.classList.contains('review-detail')) return;
+					var visible = detailRow.style.display !== 'none';
+					detailRow.style.display = visible ? 'none' : 'table-row';
+					summaryRow.classList.toggle('expanded', !visible);
 				}
 
 				updateThemeIcon();

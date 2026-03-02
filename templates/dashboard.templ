@@ -19,19 +19,19 @@ templ Dashboard(summary DashboardSummary) {
 				<div style="display: flex; gap: 16px; text-align: center">
 					<div>
 						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Coverage) }</div>
-						<div style="font-size: 11px; color: var(--text-muted)">Coverage</div>
+						<div style="font-size: 12px; color: var(--text-muted)">Coverage</div>
 					</div>
 					<div>
 						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Strength) }</div>
-						<div style="font-size: 11px; color: var(--text-muted)">Strength</div>
+						<div style="font-size: 12px; color: var(--text-muted)">Strength</div>
 					</div>
 					<div>
 						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Retention) }</div>
-						<div style="font-size: 11px; color: var(--text-muted)">Retention</div>
+						<div style="font-size: 12px; color: var(--text-muted)">Retention</div>
 					</div>
 					<div>
 						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Recency) }</div>
-						<div style="font-size: 11px; color: var(--text-muted)">Recency</div>
+						<div style="font-size: 12px; color: var(--text-muted)">Recency</div>
 					</div>
 				</div>
 			</div>
@@ -50,7 +50,7 @@ templ Dashboard(summary DashboardSummary) {
 				<div class="chart-container" data-chart={ strengthChartJSON(summary.Strength) }>
 					<canvas></canvas>
 				</div>
-				<div style="display: flex; justify-content: center; gap: 16px; margin-top: 12px; font-size: 12px">
+				<div style="display: flex; justify-content: center; gap: 16px; margin-top: 12px; font-size: 13px">
 					<span><span style="color: var(--red)">●</span> Critical { fmt.Sprintf("%d", summary.Strength.Critical) }</span>
 					<span><span style="color: var(--orange)">●</span> Weak { fmt.Sprintf("%d", summary.Strength.Weak) }</span>
 					<span><span style="color: var(--yellow)">●</span> Moderate { fmt.Sprintf("%d", summary.Strength.Moderate) }</span>
@@ -78,7 +78,7 @@ templ Dashboard(summary DashboardSummary) {
 								return "red"
 							}())
 						</div>
-						<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px">Target: 90%</div>
+						<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px">Target: 90%</div>
 					</div>
 				} else {
 					<div class="empty-state" style="margin-top: 12px">No reviews in the last 30 days</div>
@@ -104,18 +104,18 @@ templ Dashboard(summary DashboardSummary) {
 										<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.TopicID)) } style="font-size: 13px">
 											{ t.TopicName }
 										</a>
-										<span style="font-size: 11px; color: var(--text-muted); margin-left: 4px">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
+										<span style="font-size: 12px; color: var(--text-muted); margin-left: 4px">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
 										<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class="book-link" style="margin-left: 4px">Book</a>
 									</div>
 									<div style="display: flex; align-items: center; gap: 8px">
-										<span style="font-size: 11px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
+										<span style="font-size: 12px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
 										@StrengthBadge(t.StrengthLabel)
 									</div>
 								</div>
 							}
 						}
 						if len(summary.DueTopics) > 8 {
-							<div style="text-align: center; padding: 8px; color: var(--text-muted); font-size: 12px">
+							<div style="text-align: center; padding: 8px; color: var(--text-muted); font-size: 13px">
 								...and { fmt.Sprintf("%d", len(summary.DueTopics)-8) } more
 							</div>
 						}
@@ -241,7 +241,7 @@ templ WeeklyQuizCard(wq WeeklyQuizSummary) {
 		<div class="grid grid-3" style="margin-top: 12px">
 			<div style="text-align: center">
 				<div style="font-size: 24px; font-weight: 700">{ fmt.Sprintf("%d", wq.QuizzesThisWeek) }</div>
-				<div style="font-size: 12px; color: var(--text-muted)">questions</div>
+				<div style="font-size: 13px; color: var(--text-muted)">questions</div>
 			</div>
 			<div style="text-align: center">
 				<div style="font-size: 24px; font-weight: 700; color: var(--green)">
@@ -250,11 +250,11 @@ templ WeeklyQuizCard(wq WeeklyQuizSummary) {
 						return float64(wq.CorrectThisWeek) / float64(wq.QuizzesThisWeek) * 100
 					}()) }
 				</div>
-				<div style="font-size: 12px; color: var(--text-muted)">accuracy</div>
+				<div style="font-size: 13px; color: var(--text-muted)">accuracy</div>
 			</div>
 			<div style="text-align: center">
 				<div style="font-size: 24px; font-weight: 700; color: var(--accent)">{ fmt.Sprintf("%d", wq.TopicsCovered) }</div>
-				<div style="font-size: 12px; color: var(--text-muted)">topics</div>
+				<div style="font-size: 13px; color: var(--text-muted)">topics</div>
 			</div>
 		</div>
 	}
@@ -274,7 +274,7 @@ templ RecentLearningPoints(points []LearningPoint) {
 						</a>
 						@SourceBadge(point.Source)
 					</div>
-					<span style="color: var(--text-muted); font-size: 12px">{ point.UpdatedAt }</span>
+					<span style="color: var(--text-muted); font-size: 13px">{ point.UpdatedAt }</span>
 				</div>
 				<div style="font-size: 13px">{ point.Content }</div>
 			</div>

@@ -76,13 +76,13 @@ templ ReviewsPage(view ReviewsPageView) {
 						</tr>
 					}
 					for _, e := range view.Entries {
-						<tr>
+						<tr class="review-summary" onclick="toggleReviewDetail(this)">
 							<td>
-								<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", e.TopicID)) }>
+								<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", e.TopicID)) } onclick="event.stopPropagation()">
 									{ e.TopicName }
 								</a>
 							</td>
-							<td>@ReviewEntryDetail(e)</td>
+							<td style="cursor:pointer"><span class="expand-indicator">▶</span> { truncateStr(e.Question, 80) }</td>
 							<td>
 								if e.Rating > 0 {
 									@RatingBadge(e.Rating)
@@ -90,7 +90,19 @@ templ ReviewsPage(view ReviewsPageView) {
 									@QuizResultBadge(e.Correct)
 								}
 							</td>
-							<td style="color: var(--text-muted); font-size: 12px; white-space: nowrap">{ e.Timestamp }</td>
+							<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ e.Timestamp }</td>
+						</tr>
+						<tr class="review-detail" style="display:none">
+							<td colspan="4">
+								<div class="review-detail-content">
+									if e.UserAnswer != "" {
+										<p><strong>Recalled:</strong> { e.UserAnswer }</p>
+									}
+									if e.AIFeedback != "" {
+										<p style="margin-top: 4px"><strong>Feedback:</strong> { e.AIFeedback }</p>
+									}
+								</div>
+							</td>
 						</tr>
 					}
 				</tbody>

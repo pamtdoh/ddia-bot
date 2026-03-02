@@ -95,7 +95,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</div><div style=\"font-size: 11px; color: var(--text-muted)\">Coverage</div></div><div><div style=\"font-size: 18px; font-weight: 600\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">Coverage</div></div><div><div style=\"font-size: 18px; font-weight: 600\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -108,7 +108,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div><div style=\"font-size: 11px; color: var(--text-muted)\">Strength</div></div><div><div style=\"font-size: 18px; font-weight: 600\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">Strength</div></div><div><div style=\"font-size: 18px; font-weight: 600\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -121,7 +121,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><div style=\"font-size: 11px; color: var(--text-muted)\">Retention</div></div><div><div style=\"font-size: 18px; font-weight: 600\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">Retention</div></div><div><div style=\"font-size: 18px; font-weight: 600\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -134,7 +134,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</div><div style=\"font-size: 11px; color: var(--text-muted)\">Recency</div></div></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">Recency</div></div></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -163,7 +163,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\"><canvas></canvas></div><div style=\"display: flex; justify-content: center; gap: 16px; margin-top: 12px; font-size: 12px\"><span><span style=\"color: var(--red)\">●</span> Critical ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\"><canvas></canvas></div><div style=\"display: flex; justify-content: center; gap: 16px; margin-top: 12px; font-size: 13px\"><span><span style=\"color: var(--red)\">●</span> Critical ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -304,7 +304,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</div><div style=\"font-size: 11px; color: var(--text-muted); margin-top: 4px\">Target: 90%</div></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</div><div style=\"font-size: 12px; color: var(--text-muted); margin-top: 4px\">Target: 90%</div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -360,7 +360,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</a> <span style=\"font-size: 11px; color: var(--text-muted); margin-left: 4px\">Ch")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</a> <span style=\"font-size: 12px; color: var(--text-muted); margin-left: 4px\">Ch")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -386,7 +386,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\" target=\"_blank\" class=\"book-link\" style=\"margin-left: 4px\">Book</a></div><div style=\"display: flex; align-items: center; gap: 8px\"><span style=\"font-size: 11px; color: var(--text-muted)\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\" target=\"_blank\" class=\"book-link\" style=\"margin-left: 4px\">Book</a></div><div style=\"display: flex; align-items: center; gap: 8px\"><span style=\"font-size: 12px; color: var(--text-muted)\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -414,7 +414,7 @@ func Dashboard(summary DashboardSummary) templ.Component {
 					}
 				}
 				if len(summary.DueTopics) > 8 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<div style=\"text-align: center; padding: 8px; color: var(--text-muted); font-size: 12px\">...and ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<div style=\"text-align: center; padding: 8px; color: var(--text-muted); font-size: 13px\">...and ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -848,7 +848,7 @@ func WeeklyQuizCard(wq WeeklyQuizSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">questions</div></div><div style=\"text-align: center\"><div style=\"font-size: 24px; font-weight: 700; color: var(--green)\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</div><div style=\"font-size: 13px; color: var(--text-muted)\">questions</div></div><div style=\"text-align: center\"><div style=\"font-size: 24px; font-weight: 700; color: var(--green)\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -866,7 +866,7 @@ func WeeklyQuizCard(wq WeeklyQuizSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">accuracy</div></div><div style=\"text-align: center\"><div style=\"font-size: 24px; font-weight: 700; color: var(--accent)\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "</div><div style=\"font-size: 13px; color: var(--text-muted)\">accuracy</div></div><div style=\"text-align: center\"><div style=\"font-size: 24px; font-weight: 700; color: var(--accent)\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -879,7 +879,7 @@ func WeeklyQuizCard(wq WeeklyQuizSummary) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "</div><div style=\"font-size: 12px; color: var(--text-muted)\">topics</div></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "</div><div style=\"font-size: 13px; color: var(--text-muted)\">topics</div></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -954,7 +954,7 @@ func RecentLearningPoints(points []LearningPoint) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</div><span style=\"color: var(--text-muted); font-size: 12px\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</div><span style=\"color: var(--text-muted); font-size: 13px\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

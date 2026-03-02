@@ -79,13 +79,13 @@ templ CardStateBadge(state int) {
 templ SourceBadge(source string) {
 	switch source {
 		case "book":
-			<span class="badge badge-solid" style="font-size: 10px">book</span>
+			<span class="badge badge-solid" style="font-size: 12px">book</span>
 		case "conversation":
-			<span class="badge badge-learning" style="font-size: 10px">conversation</span>
+			<span class="badge badge-learning" style="font-size: 12px">conversation</span>
 		case "research":
-			<span class="badge badge-moderate" style="font-size: 10px">research</span>
+			<span class="badge badge-moderate" style="font-size: 12px">research</span>
 		default:
-			<span class="badge badge-unseen" style="font-size: 10px">{ source }</span>
+			<span class="badge badge-unseen" style="font-size: 12px">{ source }</span>
 	}
 }
 
@@ -95,21 +95,6 @@ templ LearnMore(title, content string) {
 		<summary class="learn-more-toggle">{ title } ▾</summary>
 		<div class="learn-more-content">
 			{ content }
-		</div>
-	</details>
-}
-
-// ReviewEntryDetail renders an expandable review entry with question, user answer, and AI feedback.
-templ ReviewEntryDetail(q QuizLogEntry) {
-	<details>
-		<summary style="cursor: pointer; font-size: 13px">{ truncateStr(q.Question, 80) }</summary>
-		<div style="padding: 8px; margin-top: 4px; background: var(--surface-2); border-radius: 4px; font-size: 12px">
-			if q.UserAnswer != "" {
-				<p><strong>Recalled:</strong> { truncateStr(q.UserAnswer, 300) }</p>
-			}
-			if q.AIFeedback != "" {
-				<p style="margin-top: 4px"><strong>Feedback:</strong> { truncateStr(q.AIFeedback, 300) }</p>
-			}
 		</div>
 	</details>
 }
