@@ -166,13 +166,13 @@ templ Dashboard(summary DashboardSummary) {
 			</div>
 		</div>
 
-		<!-- Weekly Quiz Summary + Recent Cards -->
+		<!-- Weekly Quiz Summary + Recent Learning Points -->
 		<div class="grid grid-2" style="margin-top: 16px">
 			<div class="card" id="weekly-quiz" hx-get="/partials/weekly-quiz" hx-trigger="every 60s" hx-swap="innerHTML">
 				@WeeklyQuizCard(summary.WeeklyQuiz)
 			</div>
-			<div class="card" id="recent-cards" hx-get="/partials/recent-cards" hx-trigger="every 60s" hx-swap="innerHTML">
-				@RecentCards(summary.Cards)
+			<div class="card" id="recent-learning-points" hx-get="/partials/recent-learning-points" hx-trigger="every 60s" hx-swap="innerHTML">
+				@RecentLearningPoints(summary.LearningPoints)
 			</div>
 		</div>
 	}
@@ -205,9 +205,9 @@ templ StatsCards(stats TotalStats) {
 			<div class="subtitle">consecutive days</div>
 		</div>
 		<div class="card">
-			<h3>Concept Cards</h3>
-			<div class="value" style="color: var(--purple)">{ fmt.Sprintf("%d", stats.TotalCards) }</div>
-			<div class="subtitle">cards generated</div>
+			<h3>Learning Points</h3>
+			<div class="value" style="color: var(--purple)">{ fmt.Sprintf("%d", stats.TotalLearningPoints) }</div>
+			<div class="subtitle">points captured</div>
 		</div>
 	</div>
 }
@@ -260,20 +260,23 @@ templ WeeklyQuizCard(wq WeeklyQuizSummary) {
 	}
 }
 
-templ RecentCards(cards []DailyCard) {
-	<h3>Recent Concept Cards</h3>
-	if len(cards) == 0 {
-		<p style="color: var(--text-muted); margin-top: 12px">No cards generated yet. Use /card in Telegram to get your first one!</p>
+templ RecentLearningPoints(points []LearningPoint) {
+	<h3>Recent Learning Points</h3>
+	if len(points) == 0 {
+		<p style="color: var(--text-muted); margin-top: 12px">No learning points yet. They'll be created during daily refinement and conversations.</p>
 	} else {
-		for _, card := range cards {
+		for _, point := range points {
 			<div style="margin-top: 12px; padding: 12px; background: var(--surface-2); border-radius: 6px">
-				<div style="display: flex; justify-content: space-between; margin-bottom: 8px">
-					<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", card.TopicID)) }>
-						<strong>{ card.TopicName }</strong>
-					</a>
-					<span style="color: var(--text-muted); font-size: 12px">{ card.SentAt }</span>
+				<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
+					<div style="display: flex; align-items: center; gap: 8px">
+						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", point.TopicID)) }>
+							<strong>{ point.TopicName }</strong>
+						</a>
+						@SourceBadge(point.Source)
+					</div>
+					<span style="color: var(--text-muted); font-size: 12px">{ point.UpdatedAt }</span>
 				</div>
-				<div class="card-content">{ truncateStr(card.CardContent, 300) }</div>
+				<div style="font-size: 13px">{ point.Content }</div>
 			</div>
 		}
 	}

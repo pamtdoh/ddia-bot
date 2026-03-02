@@ -101,8 +101,9 @@ func PickTopic(db *DB) (*TopicWithState, error) {
 	return &topics[rand.Intn(topN)], nil
 }
 
-// PickTopicForCard picks a topic for daily concept cards.
-func PickTopicForCard(db *DB) (*TopicWithState, error) {
+// PickTopicsForRefinement picks 2-3 topics for daily learning point refinement.
+// Priority: stale learning points > seen topics with 0 points > unseen topics.
+func PickTopicsForRefinement(db *DB) ([]TopicWithState, error) {
 	topics, err := db.GetAllTopicsWithState()
 	if err != nil {
 		return nil, err
@@ -111,46 +112,59 @@ func PickTopicForCard(db *DB) (*TopicWithState, error) {
 		return nil, nil
 	}
 
-	var unseen, seen []TopicWithState
+	var stale, needsSeeding, unseen []TopicWithState
 	for _, t := range topics {
 		if t.TimesSeen == 0 {
 			unseen = append(unseen, t)
+			continue
+		}
+		count := db.CountLearningPointsForTopic(t.ID)
+		if count == 0 {
+			needsSeeding = append(needsSeeding, t)
 		} else {
-			seen = append(seen, t)
+			stale = append(stale, t)
 		}
 	}
 
-	// 70% chance to pick unseen topic if available
-	if len(unseen) > 0 && (len(seen) == 0 || rand.Float64() < 0.7) {
-		return &unseen[rand.Intn(len(unseen))], nil
-	}
-
-	if len(seen) == 0 {
-		return &unseen[rand.Intn(len(unseen))], nil
-	}
-
-	// Pick from seen topics, weighted by urgency (lower stability = higher priority)
-	sort.Slice(seen, func(i, j int) bool {
-		return seen[i].Stability < seen[j].Stability
+	// Sort stale topics by learning point staleness (lowest stability first as proxy)
+	sort.Slice(stale, func(i, j int) bool {
+		return stale[i].Stability < stale[j].Stability
 	})
 
-	// Use sr_weight for backward-compatible weighted selection
-	totalWeight := 0.0
-	for _, t := range seen {
-		totalWeight += t.SRWeight
+	var result []TopicWithState
+	target := 3
+
+	// First: stale topics (have points that need refinement)
+	for _, t := range stale {
+		if len(result) >= target {
+			break
+		}
+		result = append(result, t)
 	}
-	if totalWeight == 0 {
-		return &seen[rand.Intn(len(seen))], nil
+
+	// Second: seen topics with 0 learning points (need seeding)
+	for _, t := range needsSeeding {
+		if len(result) >= target {
+			break
+		}
+		result = append(result, t)
 	}
-	r := rand.Float64() * totalWeight
-	cumulative := 0.0
-	for i, t := range seen {
-		cumulative += t.SRWeight
-		if r <= cumulative {
-			return &seen[i], nil
+
+	// Third: unseen topics (introduce new material)
+	if len(unseen) > 0 && len(result) < target {
+		// Pick randomly from unseen
+		rand.Shuffle(len(unseen), func(i, j int) {
+			unseen[i], unseen[j] = unseen[j], unseen[i]
+		})
+		for _, t := range unseen {
+			if len(result) >= target {
+				break
+			}
+			result = append(result, t)
 		}
 	}
-	return &seen[len(seen)-1], nil
+
+	return result, nil
 }
 
 // PickWeeklyQuizTopics selects topics for the weekly quiz based on FSRS state.

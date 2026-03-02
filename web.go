@@ -68,9 +68,9 @@ func StartWeb(db *DB, port string) {
 		templates.Heatmap(activity, stats.Streak).Render(r.Context(), w)
 	})
 
-	mux.HandleFunc("GET /partials/recent-cards", func(w http.ResponseWriter, r *http.Request) {
-		cards, _ := db.GetRecentCards(5)
-		templates.RecentCards(convertCards(cards)).Render(r.Context(), w)
+	mux.HandleFunc("GET /partials/recent-learning-points", func(w http.ResponseWriter, r *http.Request) {
+		points, _ := db.GetRecentLearningPointChanges(10)
+		templates.RecentLearningPoints(convertLearningPoints(points)).Render(r.Context(), w)
 	})
 
 	mux.HandleFunc("GET /partials/weekly-quiz", func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +106,7 @@ func convertStats(s TotalStats) templates.TotalStats {
 		QuizAccuracy: s.QuizAccuracy,
 		Streak:       s.Streak,
 		TotalQuizzes: s.TotalQuizzes,
-		TotalCards:   s.TotalCards,
+		TotalLearningPoints: s.TotalLearningPoints,
 	}
 }
 
@@ -168,20 +168,22 @@ func convertChapters(chapters []ChapterProgress) []templates.ChapterProgress {
 	return result
 }
 
-func convertCard(c DailyCard) templates.DailyCard {
-	return templates.DailyCard{
-		ID:          c.ID,
-		TopicID:     c.TopicID,
-		CardContent: c.CardContent,
-		SentAt:      c.SentAt,
-		TopicName:   c.TopicName,
+func convertLearningPoint(p LearningPoint) templates.LearningPoint {
+	return templates.LearningPoint{
+		ID:        p.ID,
+		TopicID:   p.TopicID,
+		Content:   p.Content,
+		Source:    p.Source,
+		CreatedAt: p.CreatedAt,
+		UpdatedAt: p.UpdatedAt,
+		TopicName: p.TopicName,
 	}
 }
 
-func convertCards(cards []DailyCard) []templates.DailyCard {
-	result := make([]templates.DailyCard, len(cards))
-	for i, c := range cards {
-		result[i] = convertCard(c)
+func convertLearningPoints(points []LearningPoint) []templates.LearningPoint {
+	result := make([]templates.LearningPoint, len(points))
+	for i, p := range points {
+		result[i] = convertLearningPoint(p)
 	}
 	return result
 }
@@ -275,21 +277,21 @@ func convertDueTopics(topics []DueTopicSummary) []templates.DueTopicSummary {
 // View builders
 
 func buildDashboardSummary(db *DB) templates.DashboardSummary {
-	cards, _ := db.GetRecentCards(5)
+	points, _ := db.GetRecentLearningPointChanges(10)
 	retentionPct, reviewCount := db.GetRetentionRate()
 
 	return templates.DashboardSummary{
-		Stats:        convertStats(db.GetTotalStats()),
-		Chapters:     convertChapters(db.GetChapterProgress()),
-		Activity:     convertActivity(db.GetActivityHeatmap(90)),
-		Cards:        convertCards(cards),
-		WeeklyQuiz:   convertWeeklyQuiz(db.GetWeeklyQuizSummary()),
-		Mastery:      convertMastery(db.GetMasteryScore()),
-		Strength:     convertStrengthDist(db.GetStrengthDistribution()),
-		Forecast:     convertForecast(db.GetReviewForecast()),
-		DueTopics:    convertDueTopics(db.GetDueTopics()),
-		RetentionPct: retentionPct,
-		ReviewCount:  reviewCount,
+		Stats:          convertStats(db.GetTotalStats()),
+		Chapters:       convertChapters(db.GetChapterProgress()),
+		Activity:       convertActivity(db.GetActivityHeatmap(90)),
+		LearningPoints: convertLearningPoints(points),
+		WeeklyQuiz:     convertWeeklyQuiz(db.GetWeeklyQuizSummary()),
+		Mastery:        convertMastery(db.GetMasteryScore()),
+		Strength:       convertStrengthDist(db.GetStrengthDistribution()),
+		Forecast:       convertForecast(db.GetReviewForecast()),
+		DueTopics:      convertDueTopics(db.GetDueTopics()),
+		RetentionPct:   retentionPct,
+		ReviewCount:    reviewCount,
 	}
 }
 
@@ -324,7 +326,7 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 	}
 
 	quizzes, _ := db.GetQuizLogForTopic(topicID)
-	cards, _ := db.GetCardsForTopic(topicID)
+	points, _ := db.GetLearningPointsForTopic(topicID)
 
 	var related []TopicWithState
 	for _, relID := range topic.RelatedTopics {
@@ -334,10 +336,10 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 	}
 
 	return &templates.TopicDetailView{
-		Topic:   convertTopic(*topic),
-		Quizzes: convertQuizzes(quizzes),
-		Cards:   convertCards(cards),
-		Related: convertTopics(related),
+		Topic:          convertTopic(*topic),
+		Quizzes:        convertQuizzes(quizzes),
+		LearningPoints: convertLearningPoints(points),
+		Related:        convertTopics(related),
 	}
 }
 

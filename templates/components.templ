@@ -75,6 +75,20 @@ templ CardStateBadge(state int) {
 	}
 }
 
+// SourceBadge renders a learning point source badge (book/conversation/research).
+templ SourceBadge(source string) {
+	switch source {
+		case "book":
+			<span class="badge badge-solid" style="font-size: 10px">book</span>
+		case "conversation":
+			<span class="badge badge-learning" style="font-size: 10px">conversation</span>
+		case "research":
+			<span class="badge badge-moderate" style="font-size: 10px">research</span>
+		default:
+			<span class="badge badge-unseen" style="font-size: 10px">{ source }</span>
+	}
+}
+
 // LearnMore renders a collapsible "Learn More" section (WHOOP-inspired progressive disclosure).
 templ LearnMore(title, content string) {
 	<details class="learn-more">

@@ -89,11 +89,13 @@ func (db *DB) initSchema() error {
 		timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
-	CREATE TABLE IF NOT EXISTS daily_cards (
+	CREATE TABLE IF NOT EXISTS learning_points (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		topic_id TEXT REFERENCES topics(id),
-		card_content TEXT NOT NULL,
-		sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		content TEXT NOT NULL,
+		source TEXT DEFAULT 'book',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
 	CREATE TABLE IF NOT EXISTS chat_history (
@@ -657,62 +659,99 @@ func (db *DB) SaveInteractionLog(topicIDs []string, summary string) error {
 	return err
 }
 
-// Daily Cards
+// Learning Points
 
-func (db *DB) SaveDailyCard(topicID, content string) error {
+func (db *DB) AddLearningPoint(topicID, content, source string) (int64, error) {
+	result, err := db.conn.Exec(`
+		INSERT INTO learning_points (topic_id, content, source) VALUES (?, ?, ?)`, topicID, content, source)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+func (db *DB) UpdateLearningPoint(id int, content string) error {
 	_, err := db.conn.Exec(`
-		INSERT INTO daily_cards (topic_id, card_content) VALUES (?, ?)`, topicID, content)
+		UPDATE learning_points SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, content, id)
 	return err
 }
 
-func (db *DB) GetRecentCards(limit int) ([]DailyCard, error) {
-	rows, err := db.conn.Query(`
-		SELECT dc.id, dc.topic_id, dc.card_content, dc.sent_at, COALESCE(t.name, dc.topic_id)
-		FROM daily_cards dc
-		LEFT JOIN topics t ON dc.topic_id = t.id
-		ORDER BY dc.sent_at DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var cards []DailyCard
-	for rows.Next() {
-		var c DailyCard
-		err := rows.Scan(&c.ID, &c.TopicID, &c.CardContent, &c.SentAt, &c.TopicName)
-		if err != nil {
-			return nil, err
-		}
-		cards = append(cards, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return cards, nil
+func (db *DB) DeleteLearningPoint(id int) error {
+	_, err := db.conn.Exec(`DELETE FROM learning_points WHERE id = ?`, id)
+	return err
 }
 
-func (db *DB) GetCardsForTopic(topicID string) ([]DailyCard, error) {
+func (db *DB) MergeLearningPoints(keepID, removeID int, mergedContent string) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`UPDATE learning_points SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, mergedContent, keepID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`DELETE FROM learning_points WHERE id = ?`, removeID)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (db *DB) GetLearningPointsForTopic(topicID string) ([]LearningPoint, error) {
 	rows, err := db.conn.Query(`
-		SELECT id, topic_id, card_content, sent_at
-		FROM daily_cards WHERE topic_id = ? ORDER BY sent_at DESC`, topicID)
+		SELECT id, topic_id, content, source, created_at, updated_at
+		FROM learning_points WHERE topic_id = ? ORDER BY id`, topicID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var cards []DailyCard
+	var points []LearningPoint
 	for rows.Next() {
-		var c DailyCard
-		err := rows.Scan(&c.ID, &c.TopicID, &c.CardContent, &c.SentAt)
-		if err != nil {
+		var p LearningPoint
+		if err := rows.Scan(&p.ID, &p.TopicID, &p.Content, &p.Source, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
-		cards = append(cards, c)
+		points = append(points, p)
 	}
-	if err := rows.Err(); err != nil {
+	return points, rows.Err()
+}
+
+func (db *DB) GetRecentLearningPointChanges(limit int) ([]LearningPoint, error) {
+	rows, err := db.conn.Query(`
+		SELECT lp.id, lp.topic_id, lp.content, lp.source, lp.created_at, lp.updated_at,
+		       COALESCE(t.name, lp.topic_id)
+		FROM learning_points lp
+		LEFT JOIN topics t ON lp.topic_id = t.id
+		ORDER BY lp.updated_at DESC LIMIT ?`, limit)
+	if err != nil {
 		return nil, err
 	}
-	return cards, nil
+	defer rows.Close()
+
+	var points []LearningPoint
+	for rows.Next() {
+		var p LearningPoint
+		if err := rows.Scan(&p.ID, &p.TopicID, &p.Content, &p.Source, &p.CreatedAt, &p.UpdatedAt, &p.TopicName); err != nil {
+			return nil, err
+		}
+		points = append(points, p)
+	}
+	return points, rows.Err()
+}
+
+func (db *DB) CountLearningPointsForTopic(topicID string) int {
+	var count int
+	db.conn.QueryRow(`SELECT COUNT(*) FROM learning_points WHERE topic_id = ?`, topicID).Scan(&count)
+	return count
+}
+
+func (db *DB) GetLearningPointCount() int {
+	var count int
+	db.conn.QueryRow(`SELECT COUNT(*) FROM learning_points`).Scan(&count)
+	return count
 }
 
 // Chat History
@@ -830,7 +869,7 @@ func (db *DB) GetTotalStats() TotalStats {
 	db.conn.QueryRow("SELECT COUNT(*) FROM topics").Scan(&s.TotalTopics)
 	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE times_seen > 0").Scan(&s.TopicsSeen)
 	db.conn.QueryRow("SELECT COUNT(*) FROM quiz_log").Scan(&s.TotalQuizzes)
-	db.conn.QueryRow("SELECT COUNT(*) FROM daily_cards").Scan(&s.TotalCards)
+	db.conn.QueryRow("SELECT COUNT(*) FROM learning_points").Scan(&s.TotalLearningPoints)
 
 	var correct, total int
 	db.conn.QueryRow("SELECT COALESCE(SUM(quiz_correct), 0), COALESCE(SUM(quiz_total), 0) FROM topic_state").Scan(&correct, &total)
@@ -848,7 +887,7 @@ func (db *DB) calcStreak() int {
 		SELECT DISTINCT date(timestamp) as d FROM (
 			SELECT timestamp FROM quiz_log
 			UNION ALL
-			SELECT sent_at FROM daily_cards
+			SELECT updated_at FROM learning_points
 			UNION ALL
 			SELECT timestamp FROM interaction_log
 		) ORDER BY d DESC`)
@@ -916,7 +955,7 @@ func (db *DB) GetActivityHeatmap(days int) []ActivityDay {
 		SELECT date(timestamp) as d, COUNT(*) as c FROM (
 			SELECT timestamp FROM quiz_log
 			UNION ALL
-			SELECT sent_at FROM daily_cards
+			SELECT updated_at AS timestamp FROM learning_points
 			UNION ALL
 			SELECT timestamp FROM interaction_log
 		)
@@ -1152,10 +1191,10 @@ func (db *DB) GetRetentionRate() (float64, int) {
 // Burnout detection
 
 type BurnoutIndicators struct {
-	QuizzesLast7d  int
-	AccuracyLast7d float64
-	MissedDays     int
-	CardsLast7d    int
+	QuizzesLast7d         int
+	AccuracyLast7d        float64
+	MissedDays            int
+	LearningPointsLast7d  int
 }
 
 func (db *DB) GetBurnoutIndicators() BurnoutIndicators {
@@ -1169,8 +1208,8 @@ func (db *DB) GetBurnoutIndicators() BurnoutIndicators {
 		b.AccuracyLast7d = float64(correct) / float64(b.QuizzesLast7d)
 	}
 
-	// Cards in last 7 days
-	db.conn.QueryRow(`SELECT COUNT(*) FROM daily_cards WHERE sent_at >= date('now', '-7 days')`).Scan(&b.CardsLast7d)
+	// Learning point changes in last 7 days
+	db.conn.QueryRow(`SELECT COUNT(*) FROM learning_points WHERE updated_at >= date('now', '-7 days')`).Scan(&b.LearningPointsLast7d)
 
 	// Missed days in last 7 (days with zero activity)
 	var activeDays int
@@ -1178,7 +1217,7 @@ func (db *DB) GetBurnoutIndicators() BurnoutIndicators {
 		SELECT COUNT(DISTINCT date(timestamp)) FROM (
 			SELECT timestamp FROM quiz_log WHERE timestamp >= date('now', '-7 days')
 			UNION ALL
-			SELECT sent_at FROM daily_cards WHERE sent_at >= date('now', '-7 days')
+			SELECT updated_at AS timestamp FROM learning_points WHERE updated_at >= date('now', '-7 days')
 			UNION ALL
 			SELECT timestamp FROM interaction_log WHERE timestamp >= date('now', '-7 days')
 		)`).Scan(&activeDays)

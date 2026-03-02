@@ -12,10 +12,10 @@ import (
 func StartCron(bot *Bot, cardHour int, tz *time.Location) *cron.Cron {
 	c := cron.New(cron.WithLocation(tz))
 
-	// Daily concept card
+	// Daily learning point refinement
 	dailySpec := fmt.Sprintf("0 %d * * *", cardHour)
 	c.AddFunc(dailySpec, func() {
-		go runDailyCard(bot)
+		go runDailyRefinement(bot)
 	})
 
 	// Weekly quiz on Sundays
@@ -25,103 +25,59 @@ func StartCron(bot *Bot, cardHour int, tz *time.Location) *cron.Cron {
 	})
 
 	c.Start()
-	log.Printf("cron started: daily card at %d:00, weekly quiz Sundays at %d:00 (%s)", cardHour, cardHour, tz)
+	log.Printf("cron started: daily refinement at %d:00, weekly quiz Sundays at %d:00 (%s)", cardHour, cardHour, tz)
 	return c
 }
 
-func runDailyCard(bot *Bot) {
-	topic, err := PickTopicForCard(bot.db)
-	if err != nil || topic == nil {
-		log.Printf("daily card: no topic available: %v", err)
+func runDailyRefinement(bot *Bot) {
+	topics, err := PickTopicsForRefinement(bot.db)
+	if err != nil || len(topics) == 0 {
+		log.Printf("daily refinement: no topics available: %v", err)
 		return
 	}
 
-	// Check burnout indicators for adaptive messaging
-	burnout := bot.db.GetBurnoutIndicators()
-
-	// Get FSRS context for the daily message
-	dueTopics, _ := PickDueTopics(bot.db)
-	dueCount := len(dueTopics)
-	var criticalCount int
-	for _, t := range dueTopics {
-		if t.StrengthLabel == "critical" {
-			criticalCount++
+	// Build refinement tasks for each topic
+	var taskParts []string
+	for _, topic := range topics {
+		count := bot.db.CountLearningPointsForTopic(topic.ID)
+		if count == 0 {
+			taskParts = append(taskParts, fmt.Sprintf(
+				`**Seed topic "%s" (id: %s, Chapter %d):** This topic has 0 learning points. Read chapter %d from the docs directory, then generate 5-10 foundational learning points following the seeding instructions. Add each with: %s %s add-learning-point %s "<content>" book`,
+				topic.Name, topic.ID, topic.Chapter, topic.Chapter,
+				bot.helperPath, bot.dbPath, topic.ID))
+		} else {
+			taskParts = append(taskParts, fmt.Sprintf(
+				`**Refine topic "%s" (id: %s, Chapter %d, %d existing points):** List current points with: %s %s list-learning-points %s — then follow the refinement instructions to add gaps, merge overlaps, update weak points, or delete redundant ones. Check recent conversations: sqlite3 %s "SELECT question, user_answer, ai_feedback FROM quiz_log WHERE topic_id = '%s' ORDER BY timestamp DESC LIMIT 10"`,
+				topic.Name, topic.ID, topic.Chapter, count,
+				bot.helperPath, bot.dbPath, topic.ID,
+				bot.dbPath, topic.ID))
 		}
 	}
 
-	retentionRate, _ := bot.db.GetRetentionRate()
-	dist := bot.db.GetStrengthDistribution()
-
-	var task string
-	if burnout.MissedDays >= 4 {
-		// Gentle recovery mode — keep it short and warm
-		task = fmt.Sprintf(`Generate a very brief, warm daily concept card for: "%s" (id: %s, Chapter %d).
-
-The user has been away for a few days. Keep the tone gentle and welcoming — no pressure.
-Write just 2-3 short paragraphs with the key idea. Make it interesting, not overwhelming.
-
-After generating:
-1. Save: %s %s save-card %s "<card_content>"
-2. Mark seen: %s %s mark-seen %s
-
-Format for Telegram with *bold* header. Add a warm greeting like "Welcome back!" at the start.`,
-			topic.Name, topic.ID, topic.Chapter,
-			bot.helperPath, bot.dbPath, topic.ID,
-			bot.helperPath, bot.dbPath, topic.ID)
-	} else {
-		// Normal mode — full concept card with FSRS context
-		srContext := fmt.Sprintf(`
-SR Context to include in the message:
-- %d topics are due for review today`, dueCount)
-		if criticalCount > 0 {
-			srContext += fmt.Sprintf("\n- %d are Critical (stability < 3 days) — at risk of being forgotten today", criticalCount)
-		}
-		if retentionRate > 0 {
-			srContext += fmt.Sprintf("\n- 30-day retention rate: %.0f%% (target: 90%%)", retentionRate)
-		}
-		srContext += fmt.Sprintf("\n- Strength breakdown: %d Critical, %d Weak, %d Moderate, %d Strong",
-			dist.Critical, dist.Weak, dist.Moderate, dist.Strong)
-
-		task = fmt.Sprintf(`Generate a daily concept card for: "%s" (id: %s, Chapter %d).
-
-Instructions:
-1. Read the chapter %d content from the docs directory
-2. Write a 3-5 paragraph concept card covering:
-   - Core concept and why it matters
-   - How it works (mechanism/algorithm)
-   - Trade-offs and comparisons
-   - Real-world examples
-   - Connection to related topics: %s
-3. Save the card: %s %s save-card %s "<card_content>"
-4. Mark seen: %s %s mark-seen %s
-5. Output only the concept card text to send to the user.
+	task := fmt.Sprintf(`Daily learning point refinement. Process these topics:
 
 %s
 
-After the concept card, add a brief SR update line like:
-"You have X topics due for review. Use /review to start a session."
+For each topic, execute the dbhelper commands to add/update/merge/delete learning points as needed.
 
-Format the output as a Telegram message with the topic name as a *bold* header.`,
-			topic.Name, topic.ID, topic.Chapter,
-			topic.Chapter,
-			formatRelated(topic.RelatedTopics),
-			bot.helperPath, bot.dbPath, topic.ID,
-			bot.helperPath, bot.dbPath, topic.ID,
-			srContext)
-	}
+After processing all topics, output a brief Telegram summary of what changed. Format:
+*Daily Refinement Complete*
+• [Topic Name]: [what changed, e.g. "Added 3 new points", "Merged 2 overlapping points", "Updated 1 weak point"]
+
+Keep the summary concise. Format for Telegram with *bold* headers.`, strings.Join(taskParts, "\n\n"))
 
 	response, err := InvokeClaudeCron(bot.dbPath, bot.helperPath, bot.docsPath, bot.webBaseURL, cronNotesContent(bot), task)
 	if err != nil {
-		log.Printf("daily card generation failed: %v", err)
-		// Rich fallback with FSRS context
-		response = fmt.Sprintf("*Today's Topic: %s*\n(Chapter %d)\n\nI couldn't generate the full card today, but try asking me about this topic!", topic.Name, topic.Chapter)
-		if dueCount > 0 {
-			response += fmt.Sprintf("\n\nYou have %d topics due for review. Use /review to start!", dueCount)
+		log.Printf("daily refinement failed: %v", err)
+		var names []string
+		for _, t := range topics {
+			names = append(names, t.Name)
 		}
+		response = fmt.Sprintf("*Daily Refinement*\n\nI tried to refine learning points for %s but ran into an issue. I'll try again tomorrow!", strings.Join(names, ", "))
 	}
 
 	bot.sendCronMessage(response)
-	log.Printf("daily card sent for topic: %s", topic.ID)
+	log.Printf("daily refinement completed for %d topics", len(topics))
 }
 
 func runWeeklyQuiz(bot *Bot) {
@@ -200,9 +156,3 @@ func cronNotesContent(bot *Bot) string {
 	return bot.formatNotes()
 }
 
-func formatRelated(topics StringList) string {
-	if len(topics) == 0 {
-		return "none"
-	}
-	return strings.Join(topics, ", ")
-}

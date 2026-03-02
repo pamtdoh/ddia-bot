@@ -113,12 +113,14 @@ type InteractionLog struct {
 	Timestamp string
 }
 
-// DailyCard records a sent concept card.
-type DailyCard struct {
-	ID          int
-	TopicID     string
-	CardContent string
-	SentAt      string
+// LearningPoint represents a distinct fact or angle about a topic.
+type LearningPoint struct {
+	ID        int
+	TopicID   string
+	Content   string
+	Source    string // "book", "conversation", "research"
+	CreatedAt string
+	UpdatedAt string
 	// Joined
 	TopicName string
 }
@@ -162,7 +164,7 @@ type TotalStats struct {
 	QuizAccuracy float64
 	Streak       int
 	TotalQuizzes int
-	TotalCards   int
+	TotalLearningPoints int
 }
 
 type ChapterProgress struct {

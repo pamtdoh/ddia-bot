@@ -180,20 +180,29 @@ templ TopicDetailPage(view TopicDetailView) {
 			</div>
 		</div>
 
-		<!-- Card History -->
+		<!-- Learning Points -->
 		<div class="section" style="margin-top: 16px">
-			<h2 class="section-title">Concept Cards</h2>
-			if len(view.Cards) == 0 {
+			<h2 class="section-title">Learning Points</h2>
+			if len(view.LearningPoints) == 0 {
 				<div class="card">
-					<p style="color: var(--text-muted)">No concept cards generated yet.</p>
+					<p style="color: var(--text-muted)">No learning points yet. They'll be seeded during the next daily refinement.</p>
 				</div>
 			} else {
-				for _, card := range view.Cards {
-					<div class="card" style="margin-bottom: 12px">
-						<div style="color: var(--text-muted); font-size: 12px; margin-bottom: 8px">{ card.SentAt }</div>
-						<div class="card-content">{ card.CardContent }</div>
-					</div>
-				}
+				<div class="card">
+					<ol style="margin: 0; padding-left: 24px">
+						for _, point := range view.LearningPoints {
+							<li style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border)">
+								<div style="display: flex; align-items: start; gap: 8px">
+									<div style="flex: 1; font-size: 13px">{ point.Content }</div>
+									@SourceBadge(point.Source)
+								</div>
+								<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px">
+									Updated: { point.UpdatedAt }
+								</div>
+							</li>
+						}
+					</ol>
+				</div>
 			}
 		</div>
 	}

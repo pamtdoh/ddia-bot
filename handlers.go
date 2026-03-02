@@ -76,8 +76,8 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 	switch {
 	case text == "/start" || text == "/help":
 		b.sendMessage(msg.Chat.ID, b.helpText())
-	case text == "/card":
-		b.handleCard(msg.Chat.ID)
+	case strings.HasPrefix(text, "/learn"):
+		b.handleLearn(msg.Chat.ID, text)
 	case strings.HasPrefix(text, "/review"):
 		b.handleReview(msg.Chat.ID, text)
 	case text == "/stop" || text == "/done":
@@ -96,11 +96,12 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 func (b *Bot) helpText() string {
 	help := `*DDIA Study Companion*
 
-I help you study Designing Data-Intensive Applications through concept cards, conversational reviews, and interactive discussion.
+I help you study Designing Data-Intensive Applications through learning points, conversational reviews, and interactive discussion.
 
 *Commands:*
-/card — Get a concept card on a topic now
-/review — Start a review session (describe your recall, I'll evaluate)
+/learn — Show learning points for a topic (seeds if none exist)
+/learn replication — Show learning points for a specific topic
+/review — Start a review session (conversational recall against learning points)
 /review 5 — Limit to 5 topics
 /review ch7 — Focus on Chapter 7
 /stop — End current session with summary
@@ -111,7 +112,7 @@ I help you study Designing Data-Intensive Applications through concept cards, co
 
 *During a review session:*
 • Describe what you remember in your own words
-• I'll evaluate your recall and assign a rating (Again/Hard/Good/Easy)
+• I'll guide you through each topic's learning points conversationally
 • Say "hint" for progressive hints (caps max rating)
 • Say "skip" to move to next topic without recording
 • Say "postpone" to reschedule a topic to tomorrow
@@ -131,33 +132,36 @@ I help you study Designing Data-Intensive Applications through concept cards, co
 	return help
 }
 
-func (b *Bot) handleCard(chatID int64) {
-	thinkingID := b.sendMessageReturningID(chatID, "Picking a topic and generating a concept card...")
-
-	topic, err := PickTopicForCard(b.db)
-	if err != nil || topic == nil {
-		b.deleteMessage(chatID, thinkingID)
-		b.sendMessage(chatID, "No topics available. Check topics.yaml.")
-		return
+func (b *Bot) handleLearn(chatID int64, text string) {
+	// Parse optional topic argument: /learn [topic_keyword]
+	parts := strings.Fields(text)
+	topicKeyword := ""
+	if len(parts) > 1 {
+		topicKeyword = strings.Join(parts[1:], " ")
 	}
 
-	task := fmt.Sprintf(`Generate a concept card for the DDIA topic: "%s" (id: %s, Chapter %d).
-Read the chapter %d content first, then write a 3-5 paragraph concept card.
-After generating, save it with: %s %s save-card %s "<card_content>"
-Also mark the topic as seen: %s %s mark-seen %s`,
-		topic.Name, topic.ID, topic.Chapter,
-		topic.Chapter,
-		b.helperPath, b.dbPath, topic.ID,
-		b.helperPath, b.dbPath, topic.ID)
+	var task string
+	if topicKeyword != "" {
+		task = fmt.Sprintf(`The user wants to see learning points for a topic matching: "%s"
 
-	response, err := InvokeClaudeCron(b.dbPath, b.helperPath, b.docsPath, b.webBaseURL, b.formatNotes(), task)
-	if err != nil {
-		log.Printf("card generation failed: %v", err)
-		response = fmt.Sprintf("Here's today's topic: *%s* (Chapter %d)\n\nI wasn't able to generate the full card right now, but try asking me about this topic!", topic.Name, topic.Chapter)
+1. Find the best matching topic by querying: sqlite3 %s "SELECT id, name, chapter FROM topics WHERE name LIKE '%%%s%%' OR id LIKE '%%%s%%' LIMIT 5"
+2. If found, list its learning points: %s %s list-learning-points <topic_id>
+3. If the topic has 0 learning points, seed it: read the relevant chapter from docs, then generate 5-10 foundational points using add-learning-point
+4. Display the learning points as a numbered list with source badges
+5. Format for Telegram with *bold* topic name header`,
+			topicKeyword,
+			b.dbPath, topicKeyword, topicKeyword,
+			b.helperPath, b.dbPath)
+	} else {
+		task = fmt.Sprintf(`The user wants to browse learning points. Show a summary:
+
+1. Query: sqlite3 %s "SELECT t.id, t.name, COUNT(lp.id) as point_count FROM topics t LEFT JOIN learning_points lp ON t.id = lp.topic_id JOIN topic_state ts ON t.id = ts.topic_id WHERE ts.times_seen > 0 GROUP BY t.id ORDER BY point_count DESC LIMIT 10"
+2. Show the top topics with their learning point counts
+3. Suggest the user try /learn <topic_name> for details
+4. Format for Telegram`, b.dbPath)
 	}
 
-	b.deleteMessage(chatID, thinkingID)
-	b.sendMessage(chatID, response)
+	b.handleConversation(chatID, task)
 }
 
 func (b *Bot) handleReview(chatID int64, text string) {
@@ -194,13 +198,14 @@ FSRS Context:
 - %d are Critical (stability < 3 days — at risk of being forgotten)
 
 Pick the most urgent due topics (Critical first, then Weak). For each topic:
-1. Present the topic with its FSRS context (strength, stability, times reviewed)
-2. Use FREE RECALL for topics seen < 5 times: "Tell me what you remember about [Topic]"
-3. Use TARGETED QUESTIONS for well-studied topics (5+ reviews): ask deeper trade-off/scenario questions
-4. Wait for the user's response — do NOT proceed until they answer
-5. Evaluate their recall depth and assign a rating
-6. Show what was missed + a deeper insight from the book
-7. Record the review using the dbhelper commands`, limitStr, chapterStr, dueCount, criticalCount)
+1. Fetch learning points: list-learning-points <topic_id>
+2. Present the topic with its FSRS context (strength, stability, times reviewed)
+3. Follow the "During Reviews (Conversational Recall)" instructions from the Learning Points section
+4. Guide the user through a multi-turn conversation to draw out what they know
+5. Wait for the user's response — do NOT proceed until they answer
+6. Evaluate their recall against the specific learning points and assign a rating
+7. Summarize which points they recalled vs missed, share missed points as mini-lessons
+8. Record the review using the dbhelper commands`, limitStr, chapterStr, dueCount, criticalCount)
 
 	b.handleConversation(chatID, instruction)
 }

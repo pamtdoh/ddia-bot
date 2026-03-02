@@ -41,8 +41,16 @@ func main() {
 		cmdRecordReview(db, args)
 	case "log-interaction":
 		cmdLogInteraction(db, args)
-	case "save-card":
-		cmdSaveCard(db, args)
+	case "add-learning-point":
+		cmdAddLearningPoint(db, args)
+	case "update-learning-point":
+		cmdUpdateLearningPoint(db, args)
+	case "merge-learning-points":
+		cmdMergeLearningPoints(db, args)
+	case "delete-learning-point":
+		cmdDeleteLearningPoint(db, args)
+	case "list-learning-points":
+		cmdListLearningPoints(db, args)
 	case "set-note":
 		cmdSetNote(db, args)
 	case "delete-note":
@@ -343,27 +351,164 @@ func cmdLogInteraction(db *sql.DB, args []string) {
 	})
 }
 
-func cmdSaveCard(db *sql.DB, args []string) {
+func cmdAddLearningPoint(db *sql.DB, args []string) {
 	if len(args) < 2 {
-		fatal("usage: save-card <topic_id> <card_content>")
+		fatal("usage: add-learning-point <topic_id> <content> [source]")
 	}
 	topicID := args[0]
 	content := args[1]
-
-	_, err := db.Exec(`INSERT INTO daily_cards (topic_id, card_content) VALUES (?, ?)`, topicID, content)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to save card: %v", err))
+	source := "book"
+	if len(args) >= 3 {
+		source = args[2]
 	}
 
-	// Also mark topic as seen
-	db.Exec(`UPDATE topic_state SET
-		last_seen = CURRENT_TIMESTAMP,
-		times_seen = times_seen + 1
-		WHERE topic_id = ?`, topicID)
+	var name string
+	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
+	if err != nil {
+		fatal(fmt.Sprintf("topic not found: %s", topicID))
+	}
+
+	result, err := db.Exec(`INSERT INTO learning_points (topic_id, content, source) VALUES (?, ?, ?)`, topicID, content, source)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to add learning point: %v", err))
+	}
+	id, _ := result.LastInsertId()
+
+	printJSON(map[string]any{
+		"ok":       true,
+		"id":       id,
+		"topic_id": topicID,
+		"name":     name,
+		"source":   source,
+	})
+}
+
+func cmdUpdateLearningPoint(db *sql.DB, args []string) {
+	if len(args) < 2 {
+		fatal("usage: update-learning-point <id> <content>")
+	}
+	id, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid id: %s", args[0]))
+	}
+	content := args[1]
+
+	result, err := db.Exec(`UPDATE learning_points SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, content, id)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to update learning point: %v", err))
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		fatal(fmt.Sprintf("learning point not found: %d", id))
+	}
+
+	printJSON(map[string]any{
+		"ok": true,
+		"id": id,
+	})
+}
+
+func cmdMergeLearningPoints(db *sql.DB, args []string) {
+	if len(args) < 3 {
+		fatal("usage: merge-learning-points <keep_id> <remove_id> <merged_content>")
+	}
+	keepID, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid keep_id: %s", args[0]))
+	}
+	removeID, err := strconv.Atoi(args[1])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid remove_id: %s", args[1]))
+	}
+	mergedContent := args[2]
+
+	tx, err := db.Begin()
+	if err != nil {
+		fatal(fmt.Sprintf("failed to begin transaction: %v", err))
+	}
+	defer tx.Rollback()
+
+	result, err := tx.Exec(`UPDATE learning_points SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, mergedContent, keepID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to update kept point: %v", err))
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		fatal(fmt.Sprintf("learning point not found: %d", keepID))
+	}
+
+	tx.Exec(`DELETE FROM learning_points WHERE id = ?`, removeID)
+	if err := tx.Commit(); err != nil {
+		fatal(fmt.Sprintf("failed to commit merge: %v", err))
+	}
+
+	printJSON(map[string]any{
+		"ok":        true,
+		"kept_id":   keepID,
+		"removed_id": removeID,
+	})
+}
+
+func cmdDeleteLearningPoint(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: delete-learning-point <id>")
+	}
+	id, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid id: %s", args[0]))
+	}
+
+	result, err := db.Exec(`DELETE FROM learning_points WHERE id = ?`, id)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to delete learning point: %v", err))
+	}
+	affected, _ := result.RowsAffected()
+
+	printJSON(map[string]any{
+		"ok":      affected > 0,
+		"id":      id,
+		"deleted": affected > 0,
+	})
+}
+
+func cmdListLearningPoints(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: list-learning-points <topic_id>")
+	}
+	topicID := args[0]
+
+	var name string
+	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
+	if err != nil {
+		fatal(fmt.Sprintf("topic not found: %s", topicID))
+	}
+
+	rows, err := db.Query(`SELECT id, content, source, created_at, updated_at FROM learning_points WHERE topic_id = ? ORDER BY id`, topicID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to query learning points: %v", err))
+	}
+	defer rows.Close()
+
+	var points []map[string]any
+	for rows.Next() {
+		var id int
+		var content, source, createdAt, updatedAt string
+		rows.Scan(&id, &content, &source, &createdAt, &updatedAt)
+		points = append(points, map[string]any{
+			"id":         id,
+			"content":    content,
+			"source":     source,
+			"created_at": createdAt,
+			"updated_at": updatedAt,
+		})
+	}
 
 	printJSON(map[string]any{
 		"ok":       true,
 		"topic_id": topicID,
+		"name":     name,
+		"count":    len(points),
+		"points":   points,
 	})
 }
 
@@ -677,7 +822,7 @@ func cmdUpdateStreak(db *sql.DB) {
 		SELECT DISTINCT date(timestamp) as d FROM (
 			SELECT timestamp FROM quiz_log
 			UNION ALL
-			SELECT sent_at FROM daily_cards
+			SELECT updated_at AS timestamp FROM learning_points
 			UNION ALL
 			SELECT timestamp FROM interaction_log
 		) ORDER BY d DESC`)

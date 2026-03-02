@@ -9,7 +9,7 @@ type TotalStats struct {
 	QuizAccuracy float64
 	Streak       int
 	TotalQuizzes int
-	TotalCards   int
+	TotalLearningPoints int
 }
 
 type ChapterProgress struct {
@@ -63,12 +63,14 @@ type QuizLogEntry struct {
 	TopicName  string
 }
 
-type DailyCard struct {
-	ID          int
-	TopicID     string
-	CardContent string
-	SentAt      string
-	TopicName   string
+type LearningPoint struct {
+	ID        int
+	TopicID   string
+	Content   string
+	Source    string // "book", "conversation", "research"
+	CreatedAt string
+	UpdatedAt string
+	TopicName string
 }
 
 type ActivityDay struct {
@@ -122,7 +124,7 @@ type DashboardSummary struct {
 	Stats        TotalStats
 	Chapters     []ChapterProgress
 	Activity     []ActivityDay
-	Cards        []DailyCard
+	LearningPoints []LearningPoint
 	WeeklyQuiz   WeeklyQuizSummary
 	Mastery      MasteryScore
 	Strength     StrengthDistribution
@@ -141,7 +143,7 @@ type TopicsPageView struct {
 type TopicDetailView struct {
 	Topic   TopicWithState
 	Quizzes []QuizLogEntry
-	Cards   []DailyCard
+	LearningPoints []LearningPoint
 	Related []TopicWithState
 }
 
