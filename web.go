@@ -45,7 +45,7 @@ func StartWeb(db *DB, port string) {
 		templ.Handler(templates.ChaptersPage(chapters)).ServeHTTP(w, r)
 	})
 
-	// Reviews (quiz log)
+	// Reviews (point review log)
 	mux.HandleFunc("GET /reviews", func(w http.ResponseWriter, r *http.Request) {
 		view := buildReviewsPageView(db, r)
 		templ.Handler(templates.ReviewsPage(view)).ServeHTTP(w, r)
@@ -101,11 +101,11 @@ func StartWeb(db *DB, port string) {
 
 func convertStats(s TotalStats) templates.TotalStats {
 	return templates.TotalStats{
-		TotalTopics:  s.TotalTopics,
-		TopicsSeen:   s.TopicsSeen,
-		QuizAccuracy: s.QuizAccuracy,
-		Streak:       s.Streak,
-		TotalQuizzes: s.TotalQuizzes,
+		TotalTopics:         s.TotalTopics,
+		TopicsSeen:          s.TopicsSeen,
+		QuizAccuracy:        s.QuizAccuracy,
+		Streak:              s.Streak,
+		TotalQuizzes:        s.TotalQuizzes,
 		TotalLearningPoints: s.TotalLearningPoints,
 	}
 }
@@ -125,9 +125,7 @@ func convertTopic(t TopicWithState) templates.TopicWithState {
 		LastQuiz:      t.TopicState.LastQuiz,
 		QuizCorrect:   t.QuizCorrect,
 		QuizTotal:     t.QuizTotal,
-		SRWeight:      t.SRWeight,
 		StatusLabel:   t.StatusLabel,
-		// FSRS fields
 		CardState:     t.CardState,
 		Stability:     t.Stability,
 		Difficulty:    t.Difficulty,
@@ -138,6 +136,8 @@ func convertTopic(t TopicWithState) templates.TopicWithState {
 		ElapsedDays:   t.ElapsedDays,
 		ScheduledDays: t.ScheduledDays,
 		StrengthLabel: t.StrengthLabel,
+		DuePointCount: t.DuePointCount,
+		TotalPoints:   t.TotalPoints,
 	}
 }
 
@@ -155,7 +155,6 @@ func convertChapter(ch ChapterProgress) templates.ChapterProgress {
 		Name:      ch.Name,
 		Total:     ch.Total,
 		Seen:      ch.Seen,
-		AvgWeight: ch.AvgWeight,
 		Topics:    convertTopics(ch.Topics),
 	}
 }
@@ -188,24 +187,49 @@ func convertLearningPoints(points []LearningPoint) []templates.LearningPoint {
 	return result
 }
 
-func convertQuiz(q QuizLogEntry) templates.QuizLogEntry {
-	return templates.QuizLogEntry{
-		ID:         q.ID,
-		TopicID:    q.TopicID,
-		Question:   q.Question,
-		UserAnswer: q.UserAnswer,
-		Correct:    q.Correct,
-		Rating:     q.Rating,
-		AIFeedback: q.AIFeedback,
-		Timestamp:  q.Timestamp,
-		TopicName:  q.TopicName,
+func convertLearningPointWithState(p LearningPointWithState) templates.LearningPointWithState {
+	return templates.LearningPointWithState{
+		LearningPoint: convertLearningPoint(p.LearningPoint),
+		CardState:     p.CardState,
+		Stability:     p.Stability,
+		Difficulty:    p.Difficulty,
+		Due:           p.Due,
+		Reps:          p.Reps,
+		Lapses:        p.Lapses,
+		LastRating:    p.LastRating,
+		ElapsedDays:   p.ElapsedDays,
+		ScheduledDays: p.ScheduledDays,
+		StrengthLabel: p.StrengthLabel,
 	}
 }
 
-func convertQuizzes(quizzes []QuizLogEntry) []templates.QuizLogEntry {
-	result := make([]templates.QuizLogEntry, len(quizzes))
-	for i, q := range quizzes {
-		result[i] = convertQuiz(q)
+func convertLearningPointsWithState(points []LearningPointWithState) []templates.LearningPointWithState {
+	result := make([]templates.LearningPointWithState, len(points))
+	for i, p := range points {
+		result[i] = convertLearningPointWithState(p)
+	}
+	return result
+}
+
+func convertPointReviewLog(e PointReviewLogEntry) templates.PointReviewLogEntry {
+	return templates.PointReviewLogEntry{
+		ID:              e.ID,
+		LearningPointID: e.LearningPointID,
+		TopicID:         e.TopicID,
+		TopicName:       e.TopicName,
+		SessionID:       e.SessionID,
+		RecallType:      e.RecallType,
+		Rating:          e.Rating,
+		AIFeedback:      e.AIFeedback,
+		Timestamp:       e.Timestamp,
+		PointContent:    e.PointContent,
+	}
+}
+
+func convertPointReviewLogs(entries []PointReviewLogEntry) []templates.PointReviewLogEntry {
+	result := make([]templates.PointReviewLogEntry, len(entries))
+	for i, e := range entries {
+		result[i] = convertPointReviewLog(e)
 	}
 	return result
 }
@@ -269,6 +293,7 @@ func convertDueTopics(topics []DueTopicSummary) []templates.DueTopicSummary {
 			SectionStart:  t.SectionStart,
 			StrengthLabel: t.StrengthLabel,
 			Stability:     t.Stability,
+			DuePointCount: t.DuePointCount,
 		}
 	}
 	return result
@@ -325,8 +350,8 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 		return nil
 	}
 
-	quizzes, _ := db.GetQuizLogForTopic(topicID)
-	points, _ := db.GetLearningPointsForTopic(topicID)
+	reviewLog, _ := db.GetPointReviewLogForTopic(topicID)
+	points, _ := db.GetLearningPointsWithState(topicID)
 
 	var related []TopicWithState
 	for _, relID := range topic.RelatedTopics {
@@ -337,8 +362,8 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 
 	return &templates.TopicDetailView{
 		Topic:          convertTopic(*topic),
-		Quizzes:        convertQuizzes(quizzes),
-		LearningPoints: convertLearningPoints(points),
+		PointReviewLog: convertPointReviewLogs(reviewLog),
+		LearningPoints: convertLearningPointsWithState(points),
 		Related:        convertTopics(related),
 	}
 }
@@ -351,8 +376,9 @@ func buildReviewsPageView(db *DB, r *http.Request) templates.ReviewsPageView {
 	perPage := 20
 	topicFilter := r.URL.Query().Get("topic")
 	resultFilter := r.URL.Query().Get("result")
+	recallTypeFilter := r.URL.Query().Get("recall_type")
 
-	entries, total, _ := db.GetQuizLog(perPage, (page-1)*perPage, topicFilter, resultFilter)
+	entries, total, _ := db.GetPointReviewLog(perPage, (page-1)*perPage, topicFilter, resultFilter, recallTypeFilter)
 
 	totalPages := (total + perPage - 1) / perPage
 	if totalPages < 1 {
@@ -362,12 +388,13 @@ func buildReviewsPageView(db *DB, r *http.Request) templates.ReviewsPageView {
 	allTopics, _ := db.GetAllTopicsWithState()
 
 	return templates.ReviewsPageView{
-		Entries:      convertQuizzes(entries),
-		Page:         page,
-		TotalPages:   totalPages,
-		Total:        total,
-		TopicFilter:  topicFilter,
-		ResultFilter: resultFilter,
-		AllTopics:    convertTopics(allTopics),
+		Entries:          convertPointReviewLogs(entries),
+		Page:             page,
+		TotalPages:       totalPages,
+		Total:            total,
+		TopicFilter:      topicFilter,
+		ResultFilter:     resultFilter,
+		RecallTypeFilter: recallTypeFilter,
+		AllTopics:        convertTopics(allTopics),
 	}
 }

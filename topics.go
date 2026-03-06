@@ -6,7 +6,6 @@ import (
 	"math/rand"
 	"os"
 	"sort"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -52,22 +51,10 @@ func PickTopic(db *DB) (*TopicWithState, error) {
 		return nil, nil
 	}
 
-	now := time.Now()
-
-	// First: pick from topics that are due (past their due date)
+	// First: pick from topics that have due points
 	var dueTopics []TopicWithState
 	for _, t := range topics {
-		if t.TimesSeen == 0 {
-			continue
-		}
-		if t.Due == nil {
-			continue
-		}
-		dueTime, err := time.Parse("2006-01-02 15:04:05", *t.Due)
-		if err != nil {
-			continue
-		}
-		if now.After(dueTime) || now.Equal(dueTime) {
+		if t.DuePointCount > 0 {
 			dueTopics = append(dueTopics, t)
 		}
 	}
@@ -195,24 +182,16 @@ func PickWeeklyQuizTopics(db *DB, count int) ([]TopicWithState, error) {
 	return seen, nil
 }
 
-// PickDueTopics returns all topics currently due for review.
+// PickDueTopics returns all topics currently due for review (have due points).
 func PickDueTopics(db *DB) ([]TopicWithState, error) {
 	topics, err := db.GetAllTopicsWithState()
 	if err != nil {
 		return nil, err
 	}
 
-	now := time.Now()
 	var due []TopicWithState
 	for _, t := range topics {
-		if t.TimesSeen == 0 || t.Due == nil {
-			continue
-		}
-		dueTime, err := time.Parse("2006-01-02 15:04:05", *t.Due)
-		if err != nil {
-			continue
-		}
-		if now.After(dueTime) || now.Equal(dueTime) {
+		if t.DuePointCount > 0 {
 			due = append(due, t)
 		}
 	}
@@ -223,6 +202,11 @@ func PickDueTopics(db *DB) ([]TopicWithState, error) {
 	})
 
 	return due, nil
+}
+
+// PickDueTopicsWithPoints returns topics with due points and their counts.
+func PickDueTopicsWithPoints(db *DB) ([]DueTopicWithPoints, error) {
+	return db.GetDueTopicsWithPoints()
 }
 
 // UpdateStreak recalculates and stores the current streak.

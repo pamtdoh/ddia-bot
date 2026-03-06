@@ -52,12 +52,17 @@ templ RatingBadge(rating int) {
 	}
 }
 
-// QuizResultBadge renders correct/incorrect or rating indicators.
-templ QuizResultBadge(correct bool) {
-	if correct {
-		<span class="quiz-result quiz-correct">Correct</span>
-	} else {
-		<span class="quiz-result quiz-incorrect">Incorrect</span>
+// RecallTypeBadge renders a recall type badge (unprompted/nudged/missed).
+templ RecallTypeBadge(recallType string) {
+	switch recallType {
+		case "unprompted":
+			<span class="badge badge-good">Unprompted</span>
+		case "nudged":
+			<span class="badge badge-hard">Nudged</span>
+		case "missed":
+			<span class="badge badge-again">Missed</span>
+		default:
+			<span class="badge badge-unseen">{ recallType }</span>
 	}
 }
 
@@ -246,7 +251,7 @@ func forecastChartJSON(forecast []ReviewForecastDay) string {
 		"data": map[string]any{
 			"labels": labels,
 			"datasets": []map[string]any{{
-				"label":           "Reviews Due",
+				"label":           "Points Due",
 				"data":            data,
 				"backgroundColor": colors,
 				"borderWidth":     0,
@@ -267,8 +272,7 @@ func forecastChartJSON(forecast []ReviewForecastDay) string {
 	return string(b)
 }
 
-func ratingChartJSON(quizzes []QuizLogEntry) string {
-	// Build rating trajectory over time
+func pointRatingChartJSON(reviews []PointReviewLogEntry) string {
 	var labels []string
 	var data []int
 	var colors []string
@@ -278,16 +282,16 @@ func ratingChartJSON(quizzes []QuizLogEntry) string {
 		3: "#d29922", // Good - yellow
 		4: "#3fb950", // Easy - green
 	}
-	for _, q := range quizzes {
-		labels = append(labels, q.Timestamp[5:10]) // "MM-DD"
-		data = append(data, q.Rating)
-		c := colorMap[q.Rating]
+	for _, r := range reviews {
+		labels = append(labels, r.Timestamp[5:10]) // "MM-DD"
+		data = append(data, r.Rating)
+		c := colorMap[r.Rating]
 		if c == "" {
 			c = "#8b949e"
 		}
 		colors = append(colors, c)
 	}
-	// Reverse for chronological order (quizzes come in DESC)
+	// Reverse for chronological order (reviews come in DESC)
 	for i, j := 0, len(labels)-1; i < j; i, j = i+1, j-1 {
 		labels[i], labels[j] = labels[j], labels[i]
 		data[i], data[j] = data[j], data[i]
@@ -298,14 +302,14 @@ func ratingChartJSON(quizzes []QuizLogEntry) string {
 		"data": map[string]any{
 			"labels": labels,
 			"datasets": []map[string]any{{
-				"label":           "Rating",
-				"data":            data,
-				"borderColor":     "#58a6ff",
-				"backgroundColor": "#58a6ff33",
+				"label":                "Rating",
+				"data":                 data,
+				"borderColor":          "#58a6ff",
+				"backgroundColor":      "#58a6ff33",
 				"pointBackgroundColor": colors,
-				"pointRadius":     5,
-				"tension":         0.2,
-				"fill":            true,
+				"pointRadius":          5,
+				"tension":              0.2,
+				"fill":                 true,
 			}},
 		},
 		"options": map[string]any{

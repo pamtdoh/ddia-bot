@@ -35,10 +35,6 @@ func main() {
 	switch command {
 	case "mark-seen":
 		cmdMarkSeen(db, args)
-	case "record-quiz":
-		cmdRecordQuiz(db, args)
-	case "record-review":
-		cmdRecordReview(db, args)
 	case "log-interaction":
 		cmdLogInteraction(db, args)
 	case "add-learning-point":
@@ -51,22 +47,26 @@ func main() {
 		cmdDeleteLearningPoint(db, args)
 	case "list-learning-points":
 		cmdListLearningPoints(db, args)
+	case "list-due-points":
+		cmdListDuePoints(db, args)
+	case "record-point-review":
+		cmdRecordPointReview(db, args)
+	case "save-point-review-log":
+		cmdSavePointReviewLog(db, args)
+	case "undo-point-review":
+		cmdUndoPointReview(db, args)
+	case "override-point-rating":
+		cmdOverridePointRating(db, args)
+	case "postpone-point":
+		cmdPostponePoint(db, args)
+	case "postpone":
+		cmdPostpone(db, args)
 	case "set-note":
 		cmdSetNote(db, args)
 	case "delete-note":
 		cmdDeleteNote(db, args)
 	case "update-streak":
 		cmdUpdateStreak(db)
-	case "save-quiz-log":
-		cmdSaveQuizLog(db, args)
-	case "save-review-log":
-		cmdSaveReviewLog(db, args)
-	case "postpone":
-		cmdPostpone(db, args)
-	case "undo-review":
-		cmdUndoReview(db, args)
-	case "override-rating":
-		cmdOverrideRating(db, args)
 	default:
 		fatal(fmt.Sprintf("unknown command: %s", command))
 		os.Exit(1)
@@ -81,18 +81,17 @@ func newFSRSScheduler() *fsrs.FSRS {
 	return fsrs.NewFSRS(p)
 }
 
-func getTopicFSRSCard(db *sql.DB, topicID string) (fsrs.Card, error) {
+func getPointFSRSCard(db *sql.DB, pointID int) (fsrs.Card, error) {
 	var cardState int
 	var stability, difficulty float64
-	var due, lastQuiz sql.NullString
+	var due sql.NullString
 	var reps, lapses, elapsedDays, scheduledDays int
 
 	err := db.QueryRow(`
-		SELECT card_state, stability, difficulty, due, reps, lapses,
-			   elapsed_days, scheduled_days, last_quiz
-		FROM topic_state WHERE topic_id = ?`, topicID).Scan(
+		SELECT card_state, stability, difficulty, due, reps, lapses, elapsed_days, scheduled_days
+		FROM learning_points WHERE id = ?`, pointID).Scan(
 		&cardState, &stability, &difficulty, &due,
-		&reps, &lapses, &elapsedDays, &scheduledDays, &lastQuiz)
+		&reps, &lapses, &elapsedDays, &scheduledDays)
 	if err != nil {
 		return fsrs.Card{}, err
 	}
@@ -112,49 +111,22 @@ func getTopicFSRSCard(db *sql.DB, topicID string) (fsrs.Card, error) {
 			card.Due = t
 		}
 	}
-	if lastQuiz.Valid {
-		if t, err := time.Parse("2006-01-02 15:04:05", lastQuiz.String); err == nil {
-			card.LastReview = t
-		}
-	}
 
 	return card, nil
 }
 
-func updateFSRSState(db *sql.DB, topicID string, card fsrs.Card, rating int) {
+func updatePointFSRSState(db *sql.DB, pointID int, card fsrs.Card, rating int) {
 	dueStr := card.Due.Format("2006-01-02 15:04:05")
-	srWeight := stabilityToWeight(card.Stability)
 
-	db.Exec(`UPDATE topic_state SET
+	db.Exec(`UPDATE learning_points SET
 		card_state = ?, stability = ?, difficulty = ?, due = ?,
 		reps = ?, lapses = ?, last_rating = ?,
-		elapsed_days = ?, scheduled_days = ?,
-		sr_weight = ?
-		WHERE topic_id = ?`,
+		elapsed_days = ?, scheduled_days = ?
+		WHERE id = ?`,
 		int(card.State), card.Stability, card.Difficulty, dueStr,
 		int(card.Reps), int(card.Lapses), rating,
 		int(card.ElapsedDays), int(card.ScheduledDays),
-		srWeight,
-		topicID)
-}
-
-func stabilityToWeight(stability float64) float64 {
-	if stability <= 0 {
-		return 5.0
-	}
-	if stability < 1 {
-		return 4.0
-	}
-	if stability < 3 {
-		return 3.0
-	}
-	if stability < 14 {
-		return 2.0
-	}
-	if stability < 60 {
-		return 1.0
-	}
-	return 0.5
+		pointID)
 }
 
 func strengthLabel(stability float64, cardState int) string {
@@ -173,76 +145,6 @@ func strengthLabel(stability float64, cardState int) string {
 	}
 }
 
-func cmdMarkSeen(db *sql.DB, args []string) {
-	if len(args) < 1 {
-		fatal("usage: mark-seen <topic_id>")
-	}
-	topicID := args[0]
-
-	// Verify topic exists
-	var name string
-	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
-	if err != nil {
-		fatal(fmt.Sprintf("topic not found: %s", topicID))
-	}
-
-	_, err = db.Exec(`
-		UPDATE topic_state SET
-			last_seen = CURRENT_TIMESTAMP,
-			times_seen = times_seen + 1
-		WHERE topic_id = ?`, topicID)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to update: %v", err))
-	}
-
-	var weight float64
-	var timesSeen int
-	var stability float64
-	db.QueryRow("SELECT sr_weight, times_seen, stability FROM topic_state WHERE topic_id = ?", topicID).Scan(&weight, &timesSeen, &stability)
-
-	printJSON(map[string]any{
-		"ok":         true,
-		"topic_id":   topicID,
-		"name":       name,
-		"times_seen": timesSeen,
-		"sr_weight":  weight,
-		"stability":  stability,
-	})
-}
-
-// cmdRecordQuiz is kept for backward compatibility (maps correct/incorrect to FSRS ratings).
-func cmdRecordQuiz(db *sql.DB, args []string) {
-	if len(args) < 2 {
-		fatal("usage: record-quiz <topic_id> <correct|incorrect>")
-	}
-	topicID := args[0]
-	correct := args[1] == "correct"
-
-	rating := int(fsrs.Good)
-	if !correct {
-		rating = int(fsrs.Again)
-	}
-
-	// Delegate to record-review
-	cmdRecordReviewImpl(db, topicID, rating)
-}
-
-// cmdRecordReview records a review with an explicit FSRS rating (1-4).
-func cmdRecordReview(db *sql.DB, args []string) {
-	if len(args) < 2 {
-		fatal("usage: record-review <topic_id> <1|2|3|4|again|hard|good|easy>")
-	}
-	topicID := args[0]
-	ratingStr := strings.ToLower(args[1])
-
-	rating := parseRating(ratingStr)
-	if rating == 0 {
-		fatal(fmt.Sprintf("invalid rating: %s (use 1-4 or again/hard/good/easy)", ratingStr))
-	}
-
-	cmdRecordReviewImpl(db, topicID, rating)
-}
-
 func parseRating(s string) int {
 	switch s {
 	case "1", "again":
@@ -258,23 +160,61 @@ func parseRating(s string) int {
 	}
 }
 
-func cmdRecordReviewImpl(db *sql.DB, topicID string, rating int) {
+func cmdMarkSeen(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: mark-seen <topic_id>")
+	}
+	topicID := args[0]
+
 	var name string
 	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
 	if err != nil {
 		fatal(fmt.Sprintf("topic not found: %s", topicID))
 	}
 
-	// Get current FSRS card state
-	card, err := getTopicFSRSCard(db, topicID)
+	_, err = db.Exec(`
+		UPDATE topic_state SET
+			last_seen = CURRENT_TIMESTAMP,
+			times_seen = times_seen + 1
+		WHERE topic_id = ?`, topicID)
 	if err != nil {
-		fatal(fmt.Sprintf("failed to get topic state: %v", err))
+		fatal(fmt.Sprintf("failed to update: %v", err))
+	}
+
+	var timesSeen int
+	db.QueryRow("SELECT times_seen FROM topic_state WHERE topic_id = ?", topicID).Scan(&timesSeen)
+
+	printJSON(map[string]any{
+		"ok":         true,
+		"topic_id":   topicID,
+		"name":       name,
+		"times_seen": timesSeen,
+	})
+}
+
+// cmdRecordPointReview records an FSRS review for a single learning point.
+func cmdRecordPointReview(db *sql.DB, args []string) {
+	if len(args) < 2 {
+		fatal("usage: record-point-review <point_id> <1|2|3|4|again|hard|good|easy>")
+	}
+	pointID, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid point_id: %s", args[0]))
+	}
+	ratingStr := strings.ToLower(args[1])
+	rating := parseRating(ratingStr)
+	if rating == 0 {
+		fatal(fmt.Sprintf("invalid rating: %s (use 1-4 or again/hard/good/easy)", ratingStr))
+	}
+
+	card, err := getPointFSRSCard(db, pointID)
+	if err != nil {
+		fatal(fmt.Sprintf("point not found: %d", pointID))
 	}
 
 	scheduler := newFSRSScheduler()
 	now := time.Now()
 
-	// If new card, initialize
 	if card.State == fsrs.New && card.Stability == 0 {
 		card = fsrs.NewCard()
 		card.Due = now
@@ -283,28 +223,20 @@ func cmdRecordReviewImpl(db *sql.DB, topicID string, rating int) {
 	info := scheduler.Next(card, now, fsrs.Rating(rating))
 	newCard := info.Card
 
-	// Update quiz stats
-	quizCorrectInc := 0
-	if rating >= int(fsrs.Good) {
-		quizCorrectInc = 1
+	updatePointFSRSState(db, pointID, newCard, rating)
+
+	// Also update topic_state last_quiz and times_seen
+	var topicID string
+	db.QueryRow("SELECT topic_id FROM learning_points WHERE id = ?", pointID).Scan(&topicID)
+	if topicID != "" {
+		db.Exec(`UPDATE topic_state SET last_quiz = CURRENT_TIMESTAMP, last_seen = CURRENT_TIMESTAMP WHERE topic_id = ?`, topicID)
 	}
 
-	db.Exec(`UPDATE topic_state SET
-		last_quiz = CURRENT_TIMESTAMP,
-		last_seen = CURRENT_TIMESTAMP,
-		times_seen = times_seen + 1,
-		quiz_correct = quiz_correct + ?,
-		quiz_total = quiz_total + 1
-		WHERE topic_id = ?`, quizCorrectInc, topicID)
-
-	updateFSRSState(db, topicID, newCard, rating)
-
 	ratingLabels := map[int]string{1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
-
 	printJSON(map[string]any{
 		"ok":             true,
+		"point_id":       pointID,
 		"topic_id":       topicID,
-		"name":           name,
 		"rating":         rating,
 		"rating_label":   ratingLabels[rating],
 		"stability":      newCard.Stability,
@@ -313,6 +245,294 @@ func cmdRecordReviewImpl(db *sql.DB, topicID string, rating int) {
 		"scheduled_days": int(newCard.ScheduledDays),
 		"state":          int(newCard.State),
 		"strength":       strengthLabel(newCard.Stability, int(newCard.State)),
+	})
+}
+
+// cmdSavePointReviewLog saves a per-point review log entry.
+func cmdSavePointReviewLog(db *sql.DB, args []string) {
+	if len(args) < 6 {
+		fatal("usage: save-point-review-log <point_id> <topic_id> <session_id> <recall_type> <rating> <ai_feedback>")
+	}
+	pointID, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid point_id: %s", args[0]))
+	}
+	topicID := args[1]
+	sessionID := args[2]
+	recallType := args[3]
+	ratingStr := strings.ToLower(args[4])
+	aiFeedback := args[5]
+
+	rating := parseRating(ratingStr)
+	if rating == 0 {
+		fatal(fmt.Sprintf("invalid rating: %s", ratingStr))
+	}
+
+	_, err = db.Exec(`INSERT INTO point_review_log (learning_point_id, topic_id, session_id, recall_type, rating, ai_feedback)
+		VALUES (?, ?, ?, ?, ?, ?)`, pointID, topicID, sessionID, recallType, rating, aiFeedback)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to save point review log: %v", err))
+	}
+
+	ratingLabels := map[int]string{1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
+	printJSON(map[string]any{
+		"ok":           true,
+		"point_id":     pointID,
+		"topic_id":     topicID,
+		"session_id":   sessionID,
+		"recall_type":  recallType,
+		"rating":       rating,
+		"rating_label": ratingLabels[rating],
+	})
+}
+
+// cmdUndoPointReview undoes the last review for a point and rebuilds FSRS state.
+func cmdUndoPointReview(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: undo-point-review <point_id>")
+	}
+	pointID, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid point_id: %s", args[0]))
+	}
+
+	// Delete the most recent log entry
+	var lastID int
+	err = db.QueryRow(`SELECT id FROM point_review_log WHERE learning_point_id = ? ORDER BY timestamp DESC LIMIT 1`, pointID).Scan(&lastID)
+	if err != nil {
+		fatal("no review to undo for this point")
+	}
+	db.Exec(`DELETE FROM point_review_log WHERE id = ?`, lastID)
+
+	// Rebuild FSRS state
+	rows, err := db.Query(`SELECT rating, timestamp FROM point_review_log WHERE learning_point_id = ? ORDER BY timestamp ASC`, pointID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to query review log: %v", err))
+	}
+	defer rows.Close()
+
+	scheduler := newFSRSScheduler()
+	card := fsrs.NewCard()
+	card.Due = time.Now()
+	lastRating := 0
+
+	for rows.Next() {
+		var r int
+		var ts string
+		rows.Scan(&r, &ts)
+		reviewTime, _ := time.Parse("2006-01-02 15:04:05", ts)
+		if reviewTime.IsZero() {
+			reviewTime = time.Now()
+		}
+		info := scheduler.Next(card, reviewTime, fsrs.Rating(r))
+		card = info.Card
+		lastRating = r
+	}
+
+	if lastRating == 0 {
+		db.Exec(`UPDATE learning_points SET
+			card_state = 0, stability = 0, difficulty = 0, due = NULL,
+			reps = 0, lapses = 0, last_rating = 0, elapsed_days = 0, scheduled_days = 0
+			WHERE id = ?`, pointID)
+		printJSON(map[string]any{
+			"ok":       true,
+			"point_id": pointID,
+			"state":    "reset to new",
+		})
+		return
+	}
+
+	updatePointFSRSState(db, pointID, card, lastRating)
+	printJSON(map[string]any{
+		"ok":        true,
+		"point_id":  pointID,
+		"stability": card.Stability,
+		"due":       card.Due.Format("2006-01-02 15:04:05"),
+		"state":     "review undone",
+	})
+}
+
+// cmdOverridePointRating changes the last review rating for a point.
+func cmdOverridePointRating(db *sql.DB, args []string) {
+	if len(args) < 2 {
+		fatal("usage: override-point-rating <point_id> <1|2|3|4|again|hard|good|easy>")
+	}
+	pointID, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid point_id: %s", args[0]))
+	}
+	ratingStr := strings.ToLower(args[1])
+	newRating := parseRating(ratingStr)
+	if newRating == 0 {
+		fatal(fmt.Sprintf("invalid rating: %s", ratingStr))
+	}
+
+	// Update the most recent log entry
+	var lastID int
+	err = db.QueryRow(`SELECT id FROM point_review_log WHERE learning_point_id = ? ORDER BY timestamp DESC LIMIT 1`, pointID).Scan(&lastID)
+	if err != nil {
+		fatal("no review to override for this point")
+	}
+	db.Exec(`UPDATE point_review_log SET rating = ? WHERE id = ?`, newRating, lastID)
+
+	// Rebuild FSRS state from all log entries
+	rows, err := db.Query(`SELECT rating, timestamp FROM point_review_log WHERE learning_point_id = ? ORDER BY timestamp ASC`, pointID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to query review log: %v", err))
+	}
+	defer rows.Close()
+
+	scheduler := newFSRSScheduler()
+	card := fsrs.NewCard()
+	card.Due = time.Now()
+
+	for rows.Next() {
+		var r int
+		var ts string
+		rows.Scan(&r, &ts)
+		reviewTime, _ := time.Parse("2006-01-02 15:04:05", ts)
+		if reviewTime.IsZero() {
+			reviewTime = time.Now()
+		}
+		info := scheduler.Next(card, reviewTime, fsrs.Rating(r))
+		card = info.Card
+	}
+
+	updatePointFSRSState(db, pointID, card, newRating)
+
+	ratingLabels := map[int]string{1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
+	printJSON(map[string]any{
+		"ok":           true,
+		"point_id":     pointID,
+		"new_rating":   newRating,
+		"rating_label": ratingLabels[newRating],
+		"stability":    card.Stability,
+		"due":          card.Due.Format("2006-01-02 15:04:05"),
+		"strength":     strengthLabel(card.Stability, int(card.State)),
+	})
+}
+
+// cmdPostponePoint reschedules a single learning point.
+func cmdPostponePoint(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: postpone-point <point_id> [days]")
+	}
+	pointID, err := strconv.Atoi(args[0])
+	if err != nil {
+		fatal(fmt.Sprintf("invalid point_id: %s", args[0]))
+	}
+	days := 1
+	if len(args) >= 2 {
+		if d, err := strconv.Atoi(args[1]); err == nil && d > 0 {
+			days = d
+		}
+	}
+
+	newDue := time.Now().Add(time.Duration(days) * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	_, err = db.Exec(`UPDATE learning_points SET due = ? WHERE id = ?`, newDue, pointID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to postpone: %v", err))
+	}
+
+	printJSON(map[string]any{
+		"ok":       true,
+		"point_id": pointID,
+		"new_due":  newDue,
+		"days":     days,
+	})
+}
+
+// cmdPostpone reschedules all learning points for a topic.
+func cmdPostpone(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: postpone <topic_id> [days]")
+	}
+	topicID := args[0]
+	days := 1
+	if len(args) >= 2 {
+		if d, err := strconv.Atoi(args[1]); err == nil && d > 0 {
+			days = d
+		}
+	}
+
+	var name string
+	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
+	if err != nil {
+		fatal(fmt.Sprintf("topic not found: %s", topicID))
+	}
+
+	newDue := time.Now().Add(time.Duration(days) * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	result, err := db.Exec(`UPDATE learning_points SET due = ? WHERE topic_id = ?`, newDue, topicID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to postpone: %v", err))
+	}
+	affected, _ := result.RowsAffected()
+
+	printJSON(map[string]any{
+		"ok":             true,
+		"topic_id":       topicID,
+		"name":           name,
+		"new_due":        newDue,
+		"days":           days,
+		"points_updated": affected,
+	})
+}
+
+// cmdListDuePoints lists due learning points for a topic with FSRS state.
+func cmdListDuePoints(db *sql.DB, args []string) {
+	if len(args) < 1 {
+		fatal("usage: list-due-points <topic_id>")
+	}
+	topicID := args[0]
+
+	var name string
+	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
+	if err != nil {
+		fatal(fmt.Sprintf("topic not found: %s", topicID))
+	}
+
+	rows, err := db.Query(`
+		SELECT id, content, source, card_state, stability, difficulty, due, reps, lapses, last_rating
+		FROM learning_points
+		WHERE topic_id = ? AND due IS NOT NULL AND due <= datetime('now')
+		ORDER BY stability ASC`, topicID)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to query: %v", err))
+	}
+	defer rows.Close()
+
+	var points []map[string]any
+	for rows.Next() {
+		var id, cardState, reps, lapses, lastRating int
+		var content, source string
+		var stability, difficulty float64
+		var due sql.NullString
+		rows.Scan(&id, &content, &source, &cardState, &stability, &difficulty, &due, &reps, &lapses, &lastRating)
+		dueStr := ""
+		if due.Valid {
+			dueStr = due.String
+		}
+		points = append(points, map[string]any{
+			"id":          id,
+			"content":     content,
+			"source":      source,
+			"card_state":  cardState,
+			"stability":   stability,
+			"difficulty":  difficulty,
+			"due":         dueStr,
+			"reps":        reps,
+			"lapses":      lapses,
+			"last_rating": lastRating,
+			"strength":    strengthLabel(stability, cardState),
+		})
+	}
+
+	printJSON(map[string]any{
+		"ok":       true,
+		"topic_id": topicID,
+		"name":     name,
+		"count":    len(points),
+		"points":   points,
 	})
 }
 
@@ -332,7 +552,6 @@ func cmdLogInteraction(db *sql.DB, args []string) {
 		fatal(fmt.Sprintf("failed to log interaction: %v", err))
 	}
 
-	// Mark all topics as seen
 	for _, id := range topicIDs {
 		id = strings.TrimSpace(id)
 		if id == "" {
@@ -368,7 +587,9 @@ func cmdAddLearningPoint(db *sql.DB, args []string) {
 		fatal(fmt.Sprintf("topic not found: %s", topicID))
 	}
 
-	result, err := db.Exec(`INSERT INTO learning_points (topic_id, content, source) VALUES (?, ?, ?)`, topicID, content, source)
+	// New points get due=now so they're reviewed quickly
+	now := time.Now().Format("2006-01-02 15:04:05")
+	result, err := db.Exec(`INSERT INTO learning_points (topic_id, content, source, due) VALUES (?, ?, ?, ?)`, topicID, content, source, now)
 	if err != nil {
 		fatal(fmt.Sprintf("failed to add learning point: %v", err))
 	}
@@ -437,14 +658,16 @@ func cmdMergeLearningPoints(db *sql.DB, args []string) {
 		fatal(fmt.Sprintf("learning point not found: %d", keepID))
 	}
 
+	// Move any review logs from removed point to kept point
+	tx.Exec(`UPDATE point_review_log SET learning_point_id = ? WHERE learning_point_id = ?`, keepID, removeID)
 	tx.Exec(`DELETE FROM learning_points WHERE id = ?`, removeID)
 	if err := tx.Commit(); err != nil {
 		fatal(fmt.Sprintf("failed to commit merge: %v", err))
 	}
 
 	printJSON(map[string]any{
-		"ok":        true,
-		"kept_id":   keepID,
+		"ok":         true,
+		"kept_id":    keepID,
 		"removed_id": removeID,
 	})
 }
@@ -458,6 +681,8 @@ func cmdDeleteLearningPoint(db *sql.DB, args []string) {
 		fatal(fmt.Sprintf("invalid id: %s", args[0]))
 	}
 
+	// Delete associated review logs first
+	db.Exec(`DELETE FROM point_review_log WHERE learning_point_id = ?`, id)
 	result, err := db.Exec(`DELETE FROM learning_points WHERE id = ?`, id)
 	if err != nil {
 		fatal(fmt.Sprintf("failed to delete learning point: %v", err))
@@ -483,7 +708,10 @@ func cmdListLearningPoints(db *sql.DB, args []string) {
 		fatal(fmt.Sprintf("topic not found: %s", topicID))
 	}
 
-	rows, err := db.Query(`SELECT id, content, source, created_at, updated_at FROM learning_points WHERE topic_id = ? ORDER BY id`, topicID)
+	rows, err := db.Query(`
+		SELECT id, content, source, created_at, updated_at,
+		       card_state, stability, difficulty, due, reps, lapses, last_rating
+		FROM learning_points WHERE topic_id = ? ORDER BY id`, topicID)
 	if err != nil {
 		fatal(fmt.Sprintf("failed to query learning points: %v", err))
 	}
@@ -491,15 +719,30 @@ func cmdListLearningPoints(db *sql.DB, args []string) {
 
 	var points []map[string]any
 	for rows.Next() {
-		var id int
+		var id, cardState, reps, lapses, lastRating int
 		var content, source, createdAt, updatedAt string
-		rows.Scan(&id, &content, &source, &createdAt, &updatedAt)
+		var stability, difficulty float64
+		var due sql.NullString
+		rows.Scan(&id, &content, &source, &createdAt, &updatedAt,
+			&cardState, &stability, &difficulty, &due, &reps, &lapses, &lastRating)
+		dueStr := ""
+		if due.Valid {
+			dueStr = due.String
+		}
 		points = append(points, map[string]any{
-			"id":         id,
-			"content":    content,
-			"source":     source,
-			"created_at": createdAt,
-			"updated_at": updatedAt,
+			"id":          id,
+			"content":     content,
+			"source":      source,
+			"created_at":  createdAt,
+			"updated_at":  updatedAt,
+			"card_state":  cardState,
+			"stability":   stability,
+			"difficulty":  difficulty,
+			"due":         dueStr,
+			"reps":        reps,
+			"lapses":      lapses,
+			"last_rating": lastRating,
+			"strength":    strengthLabel(stability, cardState),
 		})
 	}
 
@@ -509,273 +752,6 @@ func cmdListLearningPoints(db *sql.DB, args []string) {
 		"name":     name,
 		"count":    len(points),
 		"points":   points,
-	})
-}
-
-func cmdSaveQuizLog(db *sql.DB, args []string) {
-	if len(args) < 5 {
-		fatal("usage: save-quiz-log <topic_id> <question> <user_answer> <correct|incorrect> <ai_feedback>")
-	}
-	topicID := args[0]
-	question := args[1]
-	userAnswer := args[2]
-	correct := args[3] == "correct"
-	aiFeedback := args[4]
-
-	correctInt := 0
-	if correct {
-		correctInt = 1
-	}
-
-	// Map correct/incorrect to FSRS rating
-	rating := int(fsrs.Good)
-	if !correct {
-		rating = int(fsrs.Again)
-	}
-
-	_, err := db.Exec(`INSERT INTO quiz_log (topic_id, question, user_answer, correct, rating, ai_feedback)
-		VALUES (?, ?, ?, ?, ?, ?)`, topicID, question, userAnswer, correctInt, rating, aiFeedback)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to save quiz log: %v", err))
-	}
-
-	printJSON(map[string]any{
-		"ok":       true,
-		"topic_id": topicID,
-		"correct":  correct,
-		"rating":   rating,
-	})
-}
-
-// cmdSaveReviewLog saves a review log entry with an explicit FSRS rating (1-4).
-func cmdSaveReviewLog(db *sql.DB, args []string) {
-	if len(args) < 5 {
-		fatal("usage: save-review-log <topic_id> <question> <recalled_text> <1|2|3|4|again|hard|good|easy> <ai_feedback>")
-	}
-	topicID := args[0]
-	question := args[1]
-	recalledText := args[2]
-	ratingStr := strings.ToLower(args[3])
-	aiFeedback := args[4]
-
-	rating := parseRating(ratingStr)
-	if rating == 0 {
-		fatal(fmt.Sprintf("invalid rating: %s", ratingStr))
-	}
-
-	correct := 0
-	if rating >= int(fsrs.Good) {
-		correct = 1
-	}
-
-	_, err := db.Exec(`INSERT INTO quiz_log (topic_id, question, user_answer, correct, rating, ai_feedback)
-		VALUES (?, ?, ?, ?, ?, ?)`, topicID, question, recalledText, correct, rating, aiFeedback)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to save review log: %v", err))
-	}
-
-	ratingLabels := map[int]string{1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
-	printJSON(map[string]any{
-		"ok":           true,
-		"topic_id":     topicID,
-		"rating":       rating,
-		"rating_label": ratingLabels[rating],
-	})
-}
-
-func cmdPostpone(db *sql.DB, args []string) {
-	if len(args) < 1 {
-		fatal("usage: postpone <topic_id> [days]")
-	}
-	topicID := args[0]
-	days := 1
-	if len(args) >= 2 {
-		if d, err := strconv.Atoi(args[1]); err == nil && d > 0 {
-			days = d
-		}
-	}
-
-	var name string
-	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
-	if err != nil {
-		fatal(fmt.Sprintf("topic not found: %s", topicID))
-	}
-
-	newDue := time.Now().Add(time.Duration(days) * 24 * time.Hour).Format("2006-01-02 15:04:05")
-	_, err = db.Exec(`UPDATE topic_state SET due = ? WHERE topic_id = ?`, newDue, topicID)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to postpone: %v", err))
-	}
-
-	printJSON(map[string]any{
-		"ok":       true,
-		"topic_id": topicID,
-		"name":     name,
-		"new_due":  newDue,
-		"days":     days,
-	})
-}
-
-func cmdUndoReview(db *sql.DB, args []string) {
-	if len(args) < 1 {
-		fatal("usage: undo-review <topic_id>")
-	}
-	topicID := args[0]
-
-	var name string
-	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
-	if err != nil {
-		fatal(fmt.Sprintf("topic not found: %s", topicID))
-	}
-
-	// Delete the most recent quiz log entry
-	var lastID int
-	err = db.QueryRow(`SELECT id FROM quiz_log WHERE topic_id = ? ORDER BY timestamp DESC LIMIT 1`, topicID).Scan(&lastID)
-	if err != nil {
-		fatal("no review to undo for this topic")
-	}
-	db.Exec(`DELETE FROM quiz_log WHERE id = ?`, lastID)
-
-	// Rebuild FSRS state from remaining quiz log entries
-	rows, err := db.Query(`SELECT rating, timestamp FROM quiz_log WHERE topic_id = ? ORDER BY timestamp ASC`, topicID)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to query quiz log: %v", err))
-	}
-	defer rows.Close()
-
-	scheduler := newFSRSScheduler()
-	card := fsrs.NewCard()
-	card.Due = time.Now()
-
-	quizCorrect := 0
-	quizTotal := 0
-	lastRating := 0
-
-	for rows.Next() {
-		var r int
-		var ts string
-		rows.Scan(&r, &ts)
-
-		reviewTime, _ := time.Parse("2006-01-02 15:04:05", ts)
-		if reviewTime.IsZero() {
-			reviewTime = time.Now()
-		}
-
-		info := scheduler.Next(card, reviewTime, fsrs.Rating(r))
-		card = info.Card
-		quizTotal++
-		if r >= int(fsrs.Good) {
-			quizCorrect++
-		}
-		lastRating = r
-	}
-
-	if quizTotal == 0 {
-		// Reset to new state
-		db.Exec(`UPDATE topic_state SET
-			quiz_correct = 0, quiz_total = 0,
-			card_state = 0, stability = 0, difficulty = 0, due = NULL,
-			reps = 0, lapses = 0, last_rating = 0, elapsed_days = 0, scheduled_days = 0,
-			sr_weight = 5.0
-			WHERE topic_id = ?`, topicID)
-		printJSON(map[string]any{
-			"ok":       true,
-			"topic_id": topicID,
-			"name":     name,
-			"state":    "reset to new",
-		})
-		return
-	}
-
-	updateFSRSState(db, topicID, card, lastRating)
-	db.Exec(`UPDATE topic_state SET quiz_correct = ?, quiz_total = ? WHERE topic_id = ?`, quizCorrect, quizTotal, topicID)
-
-	printJSON(map[string]any{
-		"ok":         true,
-		"topic_id":   topicID,
-		"name":       name,
-		"stability":  card.Stability,
-		"due":        card.Due.Format("2006-01-02 15:04:05"),
-		"state":      "review undone",
-	})
-}
-
-func cmdOverrideRating(db *sql.DB, args []string) {
-	if len(args) < 2 {
-		fatal("usage: override-rating <topic_id> <1|2|3|4|again|hard|good|easy>")
-	}
-	topicID := args[0]
-	ratingStr := strings.ToLower(args[1])
-
-	newRating := parseRating(ratingStr)
-	if newRating == 0 {
-		fatal(fmt.Sprintf("invalid rating: %s", ratingStr))
-	}
-
-	var name string
-	err := db.QueryRow("SELECT name FROM topics WHERE id = ?", topicID).Scan(&name)
-	if err != nil {
-		fatal(fmt.Sprintf("topic not found: %s", topicID))
-	}
-
-	// Update the most recent quiz log entry's rating
-	var lastID int
-	err = db.QueryRow(`SELECT id FROM quiz_log WHERE topic_id = ? ORDER BY timestamp DESC LIMIT 1`, topicID).Scan(&lastID)
-	if err != nil {
-		fatal("no review to override for this topic")
-	}
-
-	correct := 0
-	if newRating >= int(fsrs.Good) {
-		correct = 1
-	}
-	db.Exec(`UPDATE quiz_log SET rating = ?, correct = ? WHERE id = ?`, newRating, correct, lastID)
-
-	// Rebuild FSRS state from all quiz log entries
-	rows, err := db.Query(`SELECT rating, timestamp FROM quiz_log WHERE topic_id = ? ORDER BY timestamp ASC`, topicID)
-	if err != nil {
-		fatal(fmt.Sprintf("failed to query quiz log: %v", err))
-	}
-	defer rows.Close()
-
-	scheduler := newFSRSScheduler()
-	card := fsrs.NewCard()
-	card.Due = time.Now()
-
-	quizCorrect := 0
-	quizTotal := 0
-
-	for rows.Next() {
-		var r int
-		var ts string
-		rows.Scan(&r, &ts)
-
-		reviewTime, _ := time.Parse("2006-01-02 15:04:05", ts)
-		if reviewTime.IsZero() {
-			reviewTime = time.Now()
-		}
-
-		info := scheduler.Next(card, reviewTime, fsrs.Rating(r))
-		card = info.Card
-		quizTotal++
-		if r >= int(fsrs.Good) {
-			quizCorrect++
-		}
-	}
-
-	updateFSRSState(db, topicID, card, newRating)
-	db.Exec(`UPDATE topic_state SET quiz_correct = ?, quiz_total = ? WHERE topic_id = ?`, quizCorrect, quizTotal, topicID)
-
-	ratingLabels := map[int]string{1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}
-	printJSON(map[string]any{
-		"ok":           true,
-		"topic_id":     topicID,
-		"name":         name,
-		"new_rating":   newRating,
-		"rating_label": ratingLabels[newRating],
-		"stability":    card.Stability,
-		"due":          card.Due.Format("2006-01-02 15:04:05"),
-		"strength":     strengthLabel(card.Stability, int(card.State)),
 	})
 }
 
@@ -820,7 +796,7 @@ func cmdDeleteNote(db *sql.DB, args []string) {
 func cmdUpdateStreak(db *sql.DB) {
 	rows, err := db.Query(`
 		SELECT DISTINCT date(timestamp) as d FROM (
-			SELECT timestamp FROM quiz_log
+			SELECT timestamp FROM point_review_log
 			UNION ALL
 			SELECT updated_at AS timestamp FROM learning_points
 			UNION ALL

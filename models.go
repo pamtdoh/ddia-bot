@@ -56,7 +56,6 @@ type TopicState struct {
 	LastQuiz      *string
 	QuizCorrect   int
 	QuizTotal     int
-	SRWeight      float64 // kept for migration compatibility, derived from stability
 	CardState     int     // fsrs.State: 0=New, 1=Learning, 2=Review, 3=Relearning
 	Stability     float64 // FSRS stability (days until recall drops to target retention)
 	Difficulty    float64 // FSRS difficulty (how hard to increase stability)
@@ -69,24 +68,29 @@ type TopicState struct {
 }
 
 // TopicWithState combines topic metadata with learning state.
+// FSRS fields (Stability, Difficulty, CardState, etc.) are now derived from
+// per-point aggregates in learning_points, not stored on topic_state.
 type TopicWithState struct {
 	Topic
 	TopicState
 	StatusLabel   string
 	StrengthLabel string // Critical/Weak/Moderate/Strong based on FSRS stability
+	DuePointCount int    // number of learning points currently due
+	TotalPoints   int    // total learning points for this topic
 }
 
-// QuizLogEntry records a single quiz question/answer.
-type QuizLogEntry struct {
-	ID           int
-	TopicID      string
-	Question     string
-	UserAnswer   string // renamed from user_answer, stores full recall description
-	Correct      bool   // kept for backward compat
-	Rating       int    // FSRS rating 1-4 (Again/Hard/Good/Easy)
-	AIFeedback   string
-	Timestamp    string
-	TopicName    string
+// PointReviewLogEntry records a single per-point review.
+type PointReviewLogEntry struct {
+	ID              int
+	LearningPointID int
+	TopicID         string
+	TopicName       string
+	SessionID       string
+	RecallType      string // "unprompted", "nudged", "missed"
+	Rating          int    // 1-4
+	AIFeedback      string
+	Timestamp       string
+	PointContent    string
 }
 
 // RatingLabel returns a human-readable label for the rating.
@@ -123,6 +127,32 @@ type LearningPoint struct {
 	UpdatedAt string
 	// Joined
 	TopicName string
+}
+
+// LearningPointWithState extends LearningPoint with per-point FSRS state.
+type LearningPointWithState struct {
+	LearningPoint
+	CardState     int
+	Stability     float64
+	Difficulty    float64
+	Due           *string
+	Reps          int
+	Lapses        int
+	LastRating    int
+	ElapsedDays   int
+	ScheduledDays int
+	StrengthLabel string
+}
+
+// DueTopicWithPoints represents a topic with due point counts for review selection.
+type DueTopicWithPoints struct {
+	TopicID       string
+	TopicName     string
+	Chapter       int
+	DuePointCount int
+	TotalPoints   int
+	MinStability  float64
+	StrengthLabel string
 }
 
 // ChatMessage stores conversation history.
@@ -172,7 +202,6 @@ type ChapterProgress struct {
 	Name       string
 	Total      int
 	Seen       int
-	AvgWeight  float64
 	Topics     []TopicWithState
 }
 
@@ -232,6 +261,7 @@ type DueTopicSummary struct {
 	SectionStart  string
 	StrengthLabel string
 	Stability     float64
+	DuePointCount int
 }
 
 // NewFSRSParams creates FSRS parameters with sensible defaults.
@@ -248,32 +278,27 @@ func NewFSRSScheduler() *fsrs.FSRS {
 	return fsrs.NewFSRS(NewFSRSParams())
 }
 
-// TopicStateToFSRSCard converts a TopicState to an FSRS Card for scheduling.
-func TopicStateToFSRSCard(ts TopicState) fsrs.Card {
+// PointStateToFSRSCard converts a LearningPointWithState to an FSRS Card for scheduling.
+func PointStateToFSRSCard(p LearningPointWithState) fsrs.Card {
 	card := fsrs.Card{
-		State:         fsrs.State(ts.CardState),
-		Stability:     ts.Stability,
-		Difficulty:    ts.Difficulty,
-		Reps:          uint64(ts.Reps),
-		Lapses:        uint64(ts.Lapses),
-		ElapsedDays:   uint64(ts.ElapsedDays),
-		ScheduledDays: uint64(ts.ScheduledDays),
+		State:         fsrs.State(p.CardState),
+		Stability:     p.Stability,
+		Difficulty:    p.Difficulty,
+		Reps:          uint64(p.Reps),
+		Lapses:        uint64(p.Lapses),
+		ElapsedDays:   uint64(p.ElapsedDays),
+		ScheduledDays: uint64(p.ScheduledDays),
 	}
-	if ts.Due != nil {
-		if t, err := time.Parse("2006-01-02 15:04:05", *ts.Due); err == nil {
+	if p.Due != nil {
+		if t, err := time.Parse("2006-01-02 15:04:05", *p.Due); err == nil {
 			card.Due = t
-		}
-	}
-	if ts.LastQuiz != nil {
-		if t, err := time.Parse("2006-01-02 15:04:05", *ts.LastQuiz); err == nil {
-			card.LastReview = t
 		}
 	}
 	return card
 }
 
-// FSRSCardToTopicStateFields extracts FSRS card fields back to topic state update values.
-func FSRSCardToTopicStateFields(card fsrs.Card) (cardState int, stability, difficulty float64, due string, reps, lapses, elapsedDays, scheduledDays int) {
+// FSRSCardToPointStateFields extracts FSRS card fields for updating a learning point.
+func FSRSCardToPointStateFields(card fsrs.Card) (cardState int, stability, difficulty float64, due string, reps, lapses, elapsedDays, scheduledDays int) {
 	cardState = int(card.State)
 	stability = card.Stability
 	difficulty = card.Difficulty
@@ -283,4 +308,33 @@ func FSRSCardToTopicStateFields(card fsrs.Card) (cardState int, stability, diffi
 	elapsedDays = int(card.ElapsedDays)
 	scheduledDays = int(card.ScheduledDays)
 	return
+}
+
+// TopicStrengthFromPoints derives topic strength from the minimum point stability (weakest link).
+func TopicStrengthFromPoints(points []LearningPointWithState) string {
+	if len(points) == 0 {
+		return "new"
+	}
+	minStability := -1.0
+	worstCardState := int(fsrs.New)
+	for _, p := range points {
+		if minStability < 0 || p.Stability < minStability {
+			minStability = p.Stability
+		}
+		// Worst state: Relearning(3) > Learning(1) > New(0) > Review(2)
+		if pointStateWorse(p.CardState, worstCardState) {
+			worstCardState = p.CardState
+		}
+	}
+	if minStability < 0 {
+		minStability = 0
+	}
+	return StrengthClassification(minStability, worstCardState)
+}
+
+// pointStateWorse returns true if a is a worse FSRS state than b.
+// Order: Relearning(3) > Learning(1) > New(0) > Review(2)
+func pointStateWorse(a, b int) bool {
+	order := map[int]int{3: 4, 1: 3, 0: 2, 2: 1}
+	return order[a] > order[b]
 }

@@ -47,7 +47,7 @@ func runDailyRefinement(bot *Bot) {
 				bot.helperPath, bot.dbPath, topic.ID))
 		} else {
 			taskParts = append(taskParts, fmt.Sprintf(
-				`**Refine topic "%s" (id: %s, Chapter %d, %d existing points):** List current points with: %s %s list-learning-points %s — then follow the refinement instructions to add gaps, merge overlaps, update weak points, or delete redundant ones. Check recent conversations: sqlite3 %s "SELECT question, user_answer, ai_feedback FROM quiz_log WHERE topic_id = '%s' ORDER BY timestamp DESC LIMIT 10"`,
+				`**Refine topic "%s" (id: %s, Chapter %d, %d existing points):** List current points with: %s %s list-learning-points %s — then follow the refinement instructions to add gaps, merge overlaps, update weak points, or delete redundant ones. Check recent reviews: sqlite3 %s "SELECT lp.content, prl.rating, prl.recall_type, prl.ai_feedback FROM point_review_log prl JOIN learning_points lp ON prl.learning_point_id = lp.id WHERE prl.topic_id = '%s' ORDER BY prl.timestamp DESC LIMIT 10"`,
 				topic.Name, topic.ID, topic.Chapter, count,
 				bot.helperPath, bot.dbPath, topic.ID,
 				bot.dbPath, topic.ID))

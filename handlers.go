@@ -187,42 +187,58 @@ func (b *Bot) handleReview(chatID int64, text string) {
 		}
 	}
 
-	// Build FSRS-aware review instruction
-	dueTopics, _ := PickDueTopics(b.db)
-	dueCount := len(dueTopics)
+	// Generate session ID
+	sessionID := fmt.Sprintf("rev-%d", time.Now().Unix())
 
-	var criticalCount int
+	// Build per-point review instruction
+	dueTopics, _ := PickDueTopicsWithPoints(b.db)
+	dueTopicCount := len(dueTopics)
+	var totalDuePoints, criticalCount int
 	for _, t := range dueTopics {
+		totalDuePoints += t.DuePointCount
 		if t.StrengthLabel == "critical" {
 			criticalCount++
 		}
 	}
 
-	instruction := fmt.Sprintf(`Start a conversational review session.%s%s
+	instruction := fmt.Sprintf(`Start a conversational review session. Session ID: %s%s%s
 
-FSRS Context:
-- %d topics are due for review right now
-- %d are Critical (stability < 3 days — at risk of being forgotten)
+FSRS Context (per-point scheduling):
+- %d topics have due points (%d total due points)
+- %d topics are Critical (weakest point stability < 3 days)
 
-Pick the most urgent due topics (Critical first, then Weak). For each topic:
-1. Fetch learning points: list-learning-points <topic_id>
-2. Present the topic with its FSRS context (strength, stability, times reviewed)
-3. Follow the "During Reviews (Conversational Recall)" instructions from the Learning Points section
-4. Guide the user through a multi-turn conversation to draw out what they know
-5. Wait for the user's response — do NOT proceed until they answer
-6. Evaluate their recall against the specific learning points and assign a rating
-7. Summarize which points they recalled vs missed, share missed points as mini-lessons
-8. Record the review using the dbhelper commands`, limitStr, chapterStr, dueCount, criticalCount)
+IMPORTANT: Only review DUE points within each topic. Strong points are skipped.
+
+For each topic:
+1. Fetch ONLY due points: list-due-points <topic_id>
+2. Present the topic. Only quiz the due points, not the full set.
+3. Open with a broad prompt focused on the due points' concepts.
+4. Multi-turn conversation to draw out recall of due points only.
+5. Per-point tracking: as each due point is covered, classify recall:
+   - unprompted: user recalled it without help
+   - nudged: user needed a hint to get there
+   - missed: user couldn't recall even with nudges
+6. Per-point rating:
+   - unprompted with depth → Easy (4)
+   - unprompted → Good (3)
+   - nudged, got it with light hint → Good (3)
+   - nudged, needed significant help → Hard (2)
+   - missed entirely → Again (1)
+7. Record per-point: for each covered point, run:
+   save-point-review-log <point_id> <topic_id> %s <recall_type> <rating> "<feedback>"
+   record-point-review <point_id> <rating>
+8. Summary shows per-point breakdown, not one overall rating
+9. Explain impact per-point: "3 points strengthened, 2 need more work"`, sessionID, limitStr, chapterStr, dueTopicCount, totalDuePoints, criticalCount, sessionID)
 
 	b.handleConversation(chatID, instruction)
 }
 
 func (b *Bot) handleStop(chatID int64) {
 	b.handleConversation(chatID, `The user wants to end the review session. Generate a session summary including:
-- Number of topics reviewed
-- Rating breakdown (how many Again/Hard/Good/Easy)
-- Any strength transitions (topics that moved between Critical/Weak/Moderate/Strong)
-- Stability changes for reviewed topics
+- Number of points reviewed across how many topics
+- Rating breakdown (how many Again/Hard/Good/Easy per point)
+- Recall type breakdown (unprompted/nudged/missed)
+- Stability changes for reviewed points
 - A brief encouraging note about their progress`)
 }
 
@@ -237,23 +253,27 @@ func (b *Bot) handleStatus(chatID int64) {
 	sb.WriteString(fmt.Sprintf("*DDIA Mastery Score: %.0f/100*\n", mastery.Overall))
 	sb.WriteString(fmt.Sprintf("Coverage: %.0f%% | Strength: %.0f%% | Retention: %.0f%% | Recency: %.0f%%\n\n", mastery.Coverage, mastery.Strength, mastery.Retention, mastery.Recency))
 
-	sb.WriteString("*Strength Distribution:*\n")
+	sb.WriteString("*Strength Distribution (points):*\n")
 	sb.WriteString(fmt.Sprintf("• Critical: %d | Weak: %d | Moderate: %d | Strong: %d | New: %d\n\n", dist.Critical, dist.Weak, dist.Moderate, dist.Strong, dist.New))
 
 	if reviewCount > 0 {
-		sb.WriteString(fmt.Sprintf("*30-Day Retention:* %.0f%% (target: 90%%, %d reviews)\n\n", retention, reviewCount))
+		sb.WriteString(fmt.Sprintf("*30-Day Retention:* %.0f%% (target: 90%%, %d point reviews)\n\n", retention, reviewCount))
 	}
 
-	sb.WriteString(fmt.Sprintf("*Streak:* %d days | *Topics seen:* %d/%d\n\n", stats.Streak, stats.TopicsSeen, stats.TotalTopics))
+	sb.WriteString(fmt.Sprintf("*Streak:* %d days | *Topics seen:* %d/%d | *Learning points:* %d\n\n", stats.Streak, stats.TopicsSeen, stats.TotalTopics, stats.TotalLearningPoints))
 
 	if len(dueTopics) > 0 {
-		sb.WriteString(fmt.Sprintf("*Due Now:* %d topics\n", len(dueTopics)))
+		var totalDuePoints int
+		for _, t := range dueTopics {
+			totalDuePoints += t.DuePointCount
+		}
+		sb.WriteString(fmt.Sprintf("*Due Now:* %d topics with %d due points\n", len(dueTopics), totalDuePoints))
 		for i, t := range dueTopics {
 			if i >= 5 {
 				sb.WriteString(fmt.Sprintf("  ...and %d more\n", len(dueTopics)-5))
 				break
 			}
-			sb.WriteString(fmt.Sprintf("  • %s (Ch%d, %s, %.0fd stability)\n", t.TopicName, t.Chapter, t.StrengthLabel, t.Stability))
+			sb.WriteString(fmt.Sprintf("  • %s (Ch%d, %s, %.0fd stability, %d pts due)\n", t.TopicName, t.Chapter, t.StrengthLabel, t.Stability, t.DuePointCount))
 		}
 	} else {
 		sb.WriteString("*No topics due right now.* Great job staying on top of reviews!")
@@ -287,7 +307,7 @@ func (b *Bot) handleExport(chatID int64) {
 	defer os.Remove(tmpFile.Name())
 
 	w := csv.NewWriter(tmpFile)
-	w.Write([]string{"Topic ID", "Name", "Chapter", "Times Seen", "Quiz Correct", "Quiz Total", "Accuracy", "Stability", "Difficulty", "Strength", "Card State", "Due", "Status", "Last Seen"})
+	w.Write([]string{"Topic ID", "Name", "Chapter", "Times Seen", "Quiz Correct", "Quiz Total", "Accuracy", "Stability", "Difficulty", "Strength", "Card State", "Due", "Status", "Last Seen", "Total Points", "Due Points"})
 	for _, t := range topics {
 		accuracy := ""
 		if t.QuizTotal > 0 {
@@ -314,6 +334,7 @@ func (b *Bot) handleExport(chatID int64) {
 			fmt.Sprintf("%.2f", t.Difficulty),
 			t.StrengthLabel, stateLabel, dueStr,
 			t.StatusLabel, lastSeen,
+			fmt.Sprintf("%d", t.TotalPoints), fmt.Sprintf("%d", t.DuePointCount),
 		})
 	}
 	w.Flush()

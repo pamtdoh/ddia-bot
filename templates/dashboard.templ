@@ -57,7 +57,7 @@ templ Dashboard(summary DashboardSummary) {
 					<span><span style="color: var(--green)">●</span> Strong { fmt.Sprintf("%d", summary.Strength.Strong) }</span>
 					<span><span style="color: var(--text-muted)">●</span> New { fmt.Sprintf("%d", summary.Strength.New) }</span>
 				</div>
-				@LearnMore("What is strength?", "Strength is based on FSRS stability — how many days your memory for a topic lasts before recall drops below 90%. Critical (<3d) means you'll likely forget soon. Weak (3-14d) needs regular review. Moderate (14-60d) is building well. Strong (60d+) is well-learned.")
+				@LearnMore("What is strength?", "Strength is based on FSRS stability of individual learning points — how many days your memory lasts before recall drops below 90%. Critical (<3d) means you'll likely forget soon. Weak (3-14d) needs regular review. Moderate (14-60d) is building well. Strong (60d+) is well-learned.")
 			</div>
 			<div class="card">
 				<h3>Retention Rate</h3>
@@ -105,6 +105,9 @@ templ Dashboard(summary DashboardSummary) {
 											{ t.TopicName }
 										</a>
 										<span style="font-size: 12px; color: var(--text-muted); margin-left: 4px">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
+										if t.DuePointCount > 0 {
+											<span style="font-size: 12px; color: var(--red); margin-left: 4px">({ fmt.Sprintf("%d", t.DuePointCount) } pts)</span>
+										}
 										<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class="book-link" style="margin-left: 4px">Book</a>
 									</div>
 									<div style="display: flex; align-items: center; gap: 8px">

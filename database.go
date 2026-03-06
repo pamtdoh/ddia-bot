@@ -33,6 +33,9 @@ func NewDB(path string) (*DB, error) {
 	if err := db.migrateToFSRS(); err != nil {
 		return nil, fmt.Errorf("fsrs migration: %w", err)
 	}
+	if err := db.migrateToPointFSRS(); err != nil {
+		return nil, fmt.Errorf("point fsrs migration: %w", err)
+	}
 	return db, nil
 }
 
@@ -71,13 +74,13 @@ func (db *DB) initSchema() error {
 		scheduled_days INTEGER DEFAULT 0
 	);
 
-	CREATE TABLE IF NOT EXISTS quiz_log (
+	CREATE TABLE IF NOT EXISTS point_review_log (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		learning_point_id INTEGER REFERENCES learning_points(id),
 		topic_id TEXT REFERENCES topics(id),
-		question TEXT NOT NULL,
-		user_answer TEXT,
-		correct INTEGER DEFAULT 0,
-		rating INTEGER DEFAULT 0,
+		session_id TEXT,
+		recall_type TEXT,
+		rating INTEGER,
 		ai_feedback TEXT,
 		timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
@@ -215,36 +218,90 @@ func (db *DB) seedFSRSState() {
 		}
 
 		// Update the topic state with seeded FSRS data
-		cardState, stability, difficulty, due, reps, lapses, elapsedDays, scheduledDays := FSRSCardToTopicStateFields(card)
+		cardState, stability, difficulty, due, reps, lapses, elapsedDays, scheduledDays := FSRSCardToPointStateFields(card)
 		db.conn.Exec(`UPDATE topic_state SET
 			card_state = ?, stability = ?, difficulty = ?, due = ?,
-			reps = ?, lapses = ?, elapsed_days = ?, scheduled_days = ?,
-			sr_weight = ?
+			reps = ?, lapses = ?, elapsed_days = ?, scheduled_days = ?
 			WHERE topic_id = ?`,
 			cardState, stability, difficulty, due, reps, lapses, elapsedDays, scheduledDays,
-			stabilityToWeight(stability), topicID)
+			topicID)
 	}
 }
 
-// stabilityToWeight converts FSRS stability to a backwards-compatible sr_weight.
-// Higher stability = lower weight (less urgency).
-func stabilityToWeight(stability float64) float64 {
-	if stability <= 0 {
-		return 5.0
+// migrateToPointFSRS adds FSRS columns to learning_points and creates point_review_log (idempotent).
+func (db *DB) migrateToPointFSRS() error {
+	var colCount int
+	db.conn.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('learning_points') WHERE name = 'card_state'`).Scan(&colCount)
+	if colCount > 0 {
+		return nil // already migrated
 	}
-	if stability < 1 {
-		return 4.0
+
+	migrations := []string{
+		`ALTER TABLE learning_points ADD COLUMN card_state INTEGER DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN stability REAL DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN difficulty REAL DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN due DATETIME`,
+		`ALTER TABLE learning_points ADD COLUMN reps INTEGER DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN lapses INTEGER DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN last_rating INTEGER DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN elapsed_days INTEGER DEFAULT 0`,
+		`ALTER TABLE learning_points ADD COLUMN scheduled_days INTEGER DEFAULT 0`,
 	}
-	if stability < 3 {
-		return 3.0
+
+	for _, m := range migrations {
+		db.conn.Exec(m)
 	}
-	if stability < 14 {
-		return 2.0
+
+	// Create point_review_log if not exists (in case initSchema ran before this migration)
+	db.conn.Exec(`CREATE TABLE IF NOT EXISTS point_review_log (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		learning_point_id INTEGER REFERENCES learning_points(id),
+		topic_id TEXT REFERENCES topics(id),
+		session_id TEXT,
+		recall_type TEXT,
+		rating INTEGER,
+		ai_feedback TEXT,
+		timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+	)`)
+
+	// Seed point FSRS state from topic-level state
+	db.seedPointFSRSState()
+
+	return nil
+}
+
+// seedPointFSRSState copies topic-level FSRS state to all its learning points.
+func (db *DB) seedPointFSRSState() {
+	rows, err := db.conn.Query(`
+		SELECT topic_id, card_state, stability, difficulty, due, reps, lapses,
+		       last_rating, elapsed_days, scheduled_days
+		FROM topic_state WHERE stability > 0`)
+	if err != nil {
+		return
 	}
-	if stability < 60 {
-		return 1.0
+	defer rows.Close()
+
+	for rows.Next() {
+		var topicID string
+		var cardState, reps, lapses, lastRating, elapsedDays, scheduledDays int
+		var stability, difficulty float64
+		var due *string
+		var dueNS sql.NullString
+		rows.Scan(&topicID, &cardState, &stability, &difficulty, &dueNS,
+			&reps, &lapses, &lastRating, &elapsedDays, &scheduledDays)
+		if dueNS.Valid {
+			due = &dueNS.String
+		}
+
+		db.conn.Exec(`UPDATE learning_points SET
+			card_state = ?, stability = ?, difficulty = ?, due = ?,
+			reps = ?, lapses = ?, last_rating = ?,
+			elapsed_days = ?, scheduled_days = ?
+			WHERE topic_id = ? AND stability = 0`,
+			cardState, stability, difficulty, due,
+			reps, lapses, lastRating,
+			elapsedDays, scheduledDays, topicID)
 	}
-	return 0.5
 }
 
 // Topic CRUD
@@ -264,8 +321,8 @@ func (db *DB) UpsertTopic(t Topic) error {
 
 func (db *DB) EnsureTopicState(topicID string) error {
 	_, err := db.conn.Exec(`
-		INSERT OR IGNORE INTO topic_state (topic_id, sr_weight, card_state, stability, difficulty)
-		VALUES (?, 5.0, 0, 0, 0)`, topicID)
+		INSERT OR IGNORE INTO topic_state (topic_id, card_state, stability, difficulty)
+		VALUES (?, 0, 0, 0)`, topicID)
 	return err
 }
 
@@ -273,11 +330,34 @@ func (db *DB) GetAllTopicsWithState() ([]TopicWithState, error) {
 	rows, err := db.conn.Query(`
 		SELECT t.id, t.name, t.chapter, t.section_start, t.section_end, t.related_topics, t.sort_order,
 			   COALESCE(ts.last_seen, ''), ts.times_seen, COALESCE(ts.last_quiz, ''),
-			   ts.quiz_correct, ts.quiz_total, ts.sr_weight,
-			   ts.card_state, ts.stability, ts.difficulty, COALESCE(ts.due, ''),
-			   ts.reps, ts.lapses, ts.last_rating, ts.elapsed_days, ts.scheduled_days
+			   ts.quiz_correct, ts.quiz_total,
+			   COALESCE(lp_agg.min_stability, 0),
+			   COALESCE(lp_agg.avg_difficulty, 0),
+			   COALESCE(lp_agg.min_due, ''),
+			   COALESCE(lp_agg.worst_card_state, 0),
+			   COALESCE(lp_agg.total_reps, 0),
+			   COALESCE(lp_agg.total_lapses, 0),
+			   COALESCE(lp_agg.last_rating, 0),
+			   COALESCE(lp_agg.due_point_count, 0),
+			   COALESCE(lp_agg.total_points, 0)
 		FROM topics t
 		LEFT JOIN topic_state ts ON t.id = ts.topic_id
+		LEFT JOIN (
+			SELECT topic_id,
+				   MIN(stability) as min_stability,
+				   AVG(difficulty) as avg_difficulty,
+				   MIN(due) as min_due,
+				   MAX(CASE card_state WHEN 3 THEN 4 WHEN 1 THEN 3 WHEN 0 THEN 2 ELSE 1 END) as worst_card_state_ord,
+				   CASE MAX(CASE card_state WHEN 3 THEN 4 WHEN 1 THEN 3 WHEN 0 THEN 2 ELSE 1 END)
+					   WHEN 4 THEN 3 WHEN 3 THEN 1 WHEN 2 THEN 0 ELSE 2 END as worst_card_state,
+				   SUM(reps) as total_reps,
+				   SUM(lapses) as total_lapses,
+				   (SELECT last_rating FROM learning_points lp2 WHERE lp2.topic_id = learning_points.topic_id ORDER BY lp2.due DESC LIMIT 1) as last_rating,
+				   SUM(CASE WHEN due IS NOT NULL AND due <= datetime('now') THEN 1 ELSE 0 END) as due_point_count,
+				   COUNT(*) as total_points
+			FROM learning_points
+			GROUP BY topic_id
+		) lp_agg ON t.id = lp_agg.topic_id
 		ORDER BY t.sort_order`)
 	if err != nil {
 		return nil, err
@@ -288,12 +368,14 @@ func (db *DB) GetAllTopicsWithState() ([]TopicWithState, error) {
 	for rows.Next() {
 		var tw TopicWithState
 		var lastSeen, lastQuiz, due string
+		var duePointCount, totalPoints int
 		err := rows.Scan(&tw.ID, &tw.Name, &tw.Chapter, &tw.SectionStart, &tw.SectionEnd,
 			&tw.RelatedTopics, &tw.SortOrder,
 			&lastSeen, &tw.TimesSeen, &lastQuiz,
-			&tw.QuizCorrect, &tw.QuizTotal, &tw.SRWeight,
-			&tw.CardState, &tw.Stability, &tw.Difficulty, &due,
-			&tw.Reps, &tw.Lapses, &tw.LastRating, &tw.ElapsedDays, &tw.ScheduledDays)
+			&tw.QuizCorrect, &tw.QuizTotal,
+			&tw.Stability, &tw.Difficulty, &due, &tw.CardState,
+			&tw.Reps, &tw.Lapses, &tw.LastRating,
+			&duePointCount, &totalPoints)
 		if err != nil {
 			return nil, err
 		}
@@ -307,6 +389,8 @@ func (db *DB) GetAllTopicsWithState() ([]TopicWithState, error) {
 			tw.TopicState.Due = &due
 		}
 		tw.TopicState.TopicID = tw.Topic.ID
+		tw.DuePointCount = duePointCount
+		tw.TotalPoints = totalPoints
 		tw.StatusLabel = topicStatus(tw)
 		tw.StrengthLabel = StrengthClassification(tw.Stability, tw.CardState)
 		results = append(results, tw)
@@ -320,21 +404,45 @@ func (db *DB) GetAllTopicsWithState() ([]TopicWithState, error) {
 func (db *DB) GetTopicWithState(topicID string) (*TopicWithState, error) {
 	var tw TopicWithState
 	var lastSeen, lastQuiz, due string
+	var duePointCount, totalPoints int
 	err := db.conn.QueryRow(`
 		SELECT t.id, t.name, t.chapter, t.section_start, t.section_end, t.related_topics, t.sort_order,
 			   COALESCE(ts.last_seen, ''), ts.times_seen, COALESCE(ts.last_quiz, ''),
-			   ts.quiz_correct, ts.quiz_total, ts.sr_weight,
-			   ts.card_state, ts.stability, ts.difficulty, COALESCE(ts.due, ''),
-			   ts.reps, ts.lapses, ts.last_rating, ts.elapsed_days, ts.scheduled_days
+			   ts.quiz_correct, ts.quiz_total,
+			   COALESCE(lp_agg.min_stability, 0),
+			   COALESCE(lp_agg.avg_difficulty, 0),
+			   COALESCE(lp_agg.min_due, ''),
+			   COALESCE(lp_agg.worst_card_state, 0),
+			   COALESCE(lp_agg.total_reps, 0),
+			   COALESCE(lp_agg.total_lapses, 0),
+			   COALESCE(lp_agg.last_rating, 0),
+			   COALESCE(lp_agg.due_point_count, 0),
+			   COALESCE(lp_agg.total_points, 0)
 		FROM topics t
 		LEFT JOIN topic_state ts ON t.id = ts.topic_id
+		LEFT JOIN (
+			SELECT topic_id,
+				   MIN(stability) as min_stability,
+				   AVG(difficulty) as avg_difficulty,
+				   MIN(due) as min_due,
+				   CASE MAX(CASE card_state WHEN 3 THEN 4 WHEN 1 THEN 3 WHEN 0 THEN 2 ELSE 1 END)
+					   WHEN 4 THEN 3 WHEN 3 THEN 1 WHEN 2 THEN 0 ELSE 2 END as worst_card_state,
+				   SUM(reps) as total_reps,
+				   SUM(lapses) as total_lapses,
+				   (SELECT last_rating FROM learning_points lp2 WHERE lp2.topic_id = learning_points.topic_id ORDER BY lp2.due DESC LIMIT 1) as last_rating,
+				   SUM(CASE WHEN due IS NOT NULL AND due <= datetime('now') THEN 1 ELSE 0 END) as due_point_count,
+				   COUNT(*) as total_points
+			FROM learning_points
+			GROUP BY topic_id
+		) lp_agg ON t.id = lp_agg.topic_id
 		WHERE t.id = ?`, topicID).Scan(
 		&tw.ID, &tw.Name, &tw.Chapter, &tw.SectionStart, &tw.SectionEnd,
 		&tw.RelatedTopics, &tw.SortOrder,
 		&lastSeen, &tw.TimesSeen, &lastQuiz,
-		&tw.QuizCorrect, &tw.QuizTotal, &tw.SRWeight,
-		&tw.CardState, &tw.Stability, &tw.Difficulty, &due,
-		&tw.Reps, &tw.Lapses, &tw.LastRating, &tw.ElapsedDays, &tw.ScheduledDays)
+		&tw.QuizCorrect, &tw.QuizTotal,
+		&tw.Stability, &tw.Difficulty, &due, &tw.CardState,
+		&tw.Reps, &tw.Lapses, &tw.LastRating,
+		&duePointCount, &totalPoints)
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +456,8 @@ func (db *DB) GetTopicWithState(topicID string) (*TopicWithState, error) {
 		tw.TopicState.Due = &due
 	}
 	tw.TopicState.TopicID = tw.Topic.ID
+	tw.DuePointCount = duePointCount
+	tw.TotalPoints = totalPoints
 	tw.StatusLabel = topicStatus(tw)
 	tw.StrengthLabel = StrengthClassification(tw.Stability, tw.CardState)
 	return &tw, nil
@@ -381,20 +491,39 @@ func (db *DB) MarkTopicSeen(topicID string) error {
 	return err
 }
 
-// RecordReview records a review with an FSRS rating and updates the card state.
-func (db *DB) RecordReview(topicID string, rating int) error {
-	// Get current FSRS card state
-	ts, err := db.getTopicState(topicID)
+// RecordPointReview records an FSRS review for a single learning point.
+func (db *DB) RecordPointReview(pointID int, rating int) error {
+	var cardState, reps, lapses, elapsedDays, scheduledDays int
+	var stability, difficulty float64
+	var dueNS sql.NullString
+	err := db.conn.QueryRow(`
+		SELECT card_state, stability, difficulty, due, reps, lapses, elapsed_days, scheduled_days
+		FROM learning_points WHERE id = ?`, pointID).Scan(
+		&cardState, &stability, &difficulty, &dueNS,
+		&reps, &lapses, &elapsedDays, &scheduledDays)
 	if err != nil {
-		return err
+		return fmt.Errorf("point not found: %d", pointID)
 	}
 
-	card := TopicStateToFSRSCard(*ts)
+	card := fsrs.Card{
+		State:         fsrs.State(cardState),
+		Stability:     stability,
+		Difficulty:    difficulty,
+		Reps:          uint64(reps),
+		Lapses:        uint64(lapses),
+		ElapsedDays:   uint64(elapsedDays),
+		ScheduledDays: uint64(scheduledDays),
+	}
+	if dueNS.Valid {
+		if t, err := time.Parse("2006-01-02 15:04:05", dueNS.String); err == nil {
+			card.Due = t
+		}
+	}
+
 	scheduler := NewFSRSScheduler()
 	now := time.Now()
 
-	// If this is a brand new card, set up initial state
-	if card.State == fsrs.New {
+	if card.State == fsrs.New && card.Stability == 0 {
 		card = fsrs.NewCard()
 		card.Due = now
 	}
@@ -402,55 +531,35 @@ func (db *DB) RecordReview(topicID string, rating int) error {
 	info := scheduler.Next(card, now, fsrs.Rating(rating))
 	newCard := info.Card
 
-	cardState, stability, difficulty, due, reps, lapses, elapsedDays, scheduledDays := FSRSCardToTopicStateFields(newCard)
-
-	// Update quiz stats
-	quizCorrect := 0
-	if rating >= int(fsrs.Good) {
-		quizCorrect = 1
-	}
-
-	_, err = db.conn.Exec(`
-		UPDATE topic_state SET
-			last_quiz = CURRENT_TIMESTAMP,
-			last_seen = CURRENT_TIMESTAMP,
-			times_seen = times_seen + 1,
-			quiz_correct = quiz_correct + ?,
-			quiz_total = quiz_total + 1,
-			card_state = ?, stability = ?, difficulty = ?, due = ?,
-			reps = ?, lapses = ?, last_rating = ?,
-			elapsed_days = ?, scheduled_days = ?,
-			sr_weight = ?
-		WHERE topic_id = ?`,
-		quizCorrect,
-		cardState, stability, difficulty, due,
-		reps, lapses, rating,
-		elapsedDays, scheduledDays,
-		stabilityToWeight(stability),
-		topicID)
+	cs, stab, diff, due, r, l, ed, sd := FSRSCardToPointStateFields(newCard)
+	_, err = db.conn.Exec(`UPDATE learning_points SET
+		card_state = ?, stability = ?, difficulty = ?, due = ?,
+		reps = ?, lapses = ?, last_rating = ?,
+		elapsed_days = ?, scheduled_days = ?
+		WHERE id = ?`,
+		cs, stab, diff, due, r, l, rating, ed, sd, pointID)
 	return err
 }
 
-// PostponeReview reschedules a topic to tomorrow.
-func (db *DB) PostponeReview(topicID string) error {
-	tomorrow := time.Now().Add(24 * time.Hour).Format("2006-01-02 15:04:05")
-	_, err := db.conn.Exec(`UPDATE topic_state SET due = ? WHERE topic_id = ?`, tomorrow, topicID)
+// SavePointReviewLog inserts a per-point review log entry.
+func (db *DB) SavePointReviewLog(pointID int, topicID, sessionID, recallType string, rating int, aiFeedback string) error {
+	_, err := db.conn.Exec(`
+		INSERT INTO point_review_log (learning_point_id, topic_id, session_id, recall_type, rating, ai_feedback)
+		VALUES (?, ?, ?, ?, ?, ?)`, pointID, topicID, sessionID, recallType, rating, aiFeedback)
 	return err
 }
 
-// UndoLastReview reverts the last review for a topic (restores previous FSRS state).
-// This is a simplified undo that re-derives state from the quiz log.
-func (db *DB) UndoLastReview(topicID string) error {
-	// Delete the most recent quiz log entry
+// UndoLastPointReview removes the last review log for a point and rebuilds its FSRS state.
+func (db *DB) UndoLastPointReview(pointID int) error {
 	var lastID int
-	err := db.conn.QueryRow(`SELECT id FROM quiz_log WHERE topic_id = ? ORDER BY timestamp DESC LIMIT 1`, topicID).Scan(&lastID)
+	err := db.conn.QueryRow(`SELECT id FROM point_review_log WHERE learning_point_id = ? ORDER BY timestamp DESC LIMIT 1`, pointID).Scan(&lastID)
 	if err != nil {
-		return fmt.Errorf("no review to undo")
+		return fmt.Errorf("no review to undo for point %d", pointID)
 	}
-	db.conn.Exec(`DELETE FROM quiz_log WHERE id = ?`, lastID)
+	db.conn.Exec(`DELETE FROM point_review_log WHERE id = ?`, lastID)
 
-	// Rebuild FSRS state from remaining quiz log entries
-	rows, err := db.conn.Query(`SELECT rating, timestamp FROM quiz_log WHERE topic_id = ? ORDER BY timestamp ASC`, topicID)
+	// Rebuild from remaining log entries
+	rows, err := db.conn.Query(`SELECT rating, timestamp FROM point_review_log WHERE learning_point_id = ? ORDER BY timestamp ASC`, pointID)
 	if err != nil {
 		return err
 	}
@@ -459,191 +568,213 @@ func (db *DB) UndoLastReview(topicID string) error {
 	scheduler := NewFSRSScheduler()
 	card := fsrs.NewCard()
 	card.Due = time.Now()
-
-	quizCorrect := 0
-	quizTotal := 0
 	lastRating := 0
 
 	for rows.Next() {
 		var r int
 		var ts string
 		rows.Scan(&r, &ts)
-
 		reviewTime, _ := time.Parse("2006-01-02 15:04:05", ts)
 		if reviewTime.IsZero() {
 			reviewTime = time.Now()
 		}
-
 		info := scheduler.Next(card, reviewTime, fsrs.Rating(r))
 		card = info.Card
-		quizTotal++
-		if r >= int(fsrs.Good) {
-			quizCorrect++
-		}
 		lastRating = r
 	}
 
-	if quizTotal == 0 {
-		// No reviews left, reset to new state
-		_, err = db.conn.Exec(`UPDATE topic_state SET
-			quiz_correct = 0, quiz_total = 0,
+	if lastRating == 0 {
+		_, err = db.conn.Exec(`UPDATE learning_points SET
 			card_state = 0, stability = 0, difficulty = 0, due = NULL,
-			reps = 0, lapses = 0, last_rating = 0, elapsed_days = 0, scheduled_days = 0,
-			sr_weight = 5.0
-			WHERE topic_id = ?`, topicID)
+			reps = 0, lapses = 0, last_rating = 0, elapsed_days = 0, scheduled_days = 0
+			WHERE id = ?`, pointID)
 		return err
 	}
 
-	cardState, stability, difficulty, due, reps, lapses, elapsedDays, scheduledDays := FSRSCardToTopicStateFields(card)
-	_, err = db.conn.Exec(`UPDATE topic_state SET
-		quiz_correct = ?, quiz_total = ?,
+	cs, stab, diff, due, rp, l, ed, sd := FSRSCardToPointStateFields(card)
+	_, err = db.conn.Exec(`UPDATE learning_points SET
 		card_state = ?, stability = ?, difficulty = ?, due = ?,
-		reps = ?, lapses = ?, last_rating = ?, elapsed_days = ?, scheduled_days = ?,
-		sr_weight = ?
-		WHERE topic_id = ?`,
-		quizCorrect, quizTotal,
-		cardState, stability, difficulty, due,
-		reps, lapses, lastRating, elapsedDays, scheduledDays,
-		stabilityToWeight(stability),
-		topicID)
+		reps = ?, lapses = ?, last_rating = ?,
+		elapsed_days = ?, scheduled_days = ?
+		WHERE id = ?`,
+		cs, stab, diff, due, rp, l, lastRating, ed, sd, pointID)
 	return err
 }
 
-func (db *DB) getTopicState(topicID string) (*TopicState, error) {
-	var ts TopicState
-	var lastSeen, lastQuiz, due sql.NullString
-	err := db.conn.QueryRow(`
-		SELECT topic_id, last_seen, times_seen, last_quiz, quiz_correct, quiz_total, sr_weight,
-			   card_state, stability, difficulty, due, reps, lapses, last_rating, elapsed_days, scheduled_days
-		FROM topic_state WHERE topic_id = ?`, topicID).Scan(
-		&ts.TopicID, &lastSeen, &ts.TimesSeen, &lastQuiz, &ts.QuizCorrect, &ts.QuizTotal, &ts.SRWeight,
-		&ts.CardState, &ts.Stability, &ts.Difficulty, &due, &ts.Reps, &ts.Lapses, &ts.LastRating,
-		&ts.ElapsedDays, &ts.ScheduledDays)
+// PostponePoint reschedules a single learning point.
+func (db *DB) PostponePoint(pointID int, days int) error {
+	newDue := time.Now().Add(time.Duration(days) * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	_, err := db.conn.Exec(`UPDATE learning_points SET due = ? WHERE id = ?`, newDue, pointID)
+	return err
+}
+
+// PostponeAllPoints reschedules all learning points for a topic.
+func (db *DB) PostponeAllPoints(topicID string, days int) error {
+	newDue := time.Now().Add(time.Duration(days) * 24 * time.Hour).Format("2006-01-02 15:04:05")
+	_, err := db.conn.Exec(`UPDATE learning_points SET due = ? WHERE topic_id = ?`, newDue, topicID)
+	return err
+}
+
+// GetDuePoints returns due learning points for a topic, ordered by stability.
+func (db *DB) GetDuePoints(topicID string) ([]LearningPointWithState, error) {
+	rows, err := db.conn.Query(`
+		SELECT id, topic_id, content, source, created_at, updated_at,
+		       card_state, stability, difficulty, due, reps, lapses, last_rating, elapsed_days, scheduled_days
+		FROM learning_points
+		WHERE topic_id = ? AND due IS NOT NULL AND due <= datetime('now')
+		ORDER BY stability ASC`, topicID)
 	if err != nil {
 		return nil, err
 	}
-	if lastSeen.Valid {
-		ts.LastSeen = &lastSeen.String
-	}
-	if lastQuiz.Valid {
-		ts.LastQuiz = &lastQuiz.String
-	}
-	if due.Valid {
-		ts.Due = &due.String
-	}
-	return &ts, nil
+	defer rows.Close()
+	return scanPointsWithState(rows)
 }
 
-// RecordQuiz is kept for backward compatibility but now also uses FSRS rating.
-func (db *DB) RecordQuiz(topicID string, correct bool) error {
-	rating := int(fsrs.Good)
-	if !correct {
-		rating = int(fsrs.Again)
+// GetLearningPointsWithState returns all learning points for a topic with FSRS state.
+func (db *DB) GetLearningPointsWithState(topicID string) ([]LearningPointWithState, error) {
+	rows, err := db.conn.Query(`
+		SELECT id, topic_id, content, source, created_at, updated_at,
+		       card_state, stability, difficulty, due, reps, lapses, last_rating, elapsed_days, scheduled_days
+		FROM learning_points WHERE topic_id = ? ORDER BY id`, topicID)
+	if err != nil {
+		return nil, err
 	}
-	return db.RecordReview(topicID, rating)
+	defer rows.Close()
+	return scanPointsWithState(rows)
 }
 
-// Quiz Log
-
-func (db *DB) SaveQuizLog(topicID, question, userAnswer string, correct bool, aiFeedback string) error {
-	correctInt := 0
-	if correct {
-		correctInt = 1
+func scanPointsWithState(rows *sql.Rows) ([]LearningPointWithState, error) {
+	var points []LearningPointWithState
+	for rows.Next() {
+		var p LearningPointWithState
+		var dueNS sql.NullString
+		err := rows.Scan(&p.ID, &p.TopicID, &p.Content, &p.Source, &p.CreatedAt, &p.UpdatedAt,
+			&p.CardState, &p.Stability, &p.Difficulty, &dueNS,
+			&p.Reps, &p.Lapses, &p.LastRating, &p.ElapsedDays, &p.ScheduledDays)
+		if err != nil {
+			return nil, err
+		}
+		if dueNS.Valid {
+			p.Due = &dueNS.String
+		}
+		p.StrengthLabel = StrengthClassification(p.Stability, p.CardState)
+		points = append(points, p)
 	}
-	rating := int(fsrs.Good)
-	if !correct {
-		rating = int(fsrs.Again)
-	}
-	_, err := db.conn.Exec(`
-		INSERT INTO quiz_log (topic_id, question, user_answer, correct, rating, ai_feedback)
-		VALUES (?, ?, ?, ?, ?, ?)`, topicID, question, userAnswer, correctInt, rating, aiFeedback)
-	return err
+	return points, rows.Err()
 }
 
-// SaveQuizLogWithRating saves a quiz log entry with an explicit FSRS rating.
-func (db *DB) SaveQuizLogWithRating(topicID, question, recalledText string, rating int, aiFeedback string) error {
-	correct := 0
-	if rating >= int(fsrs.Good) {
-		correct = 1
+// GetDueTopicsWithPoints returns topics with any due points, aggregated.
+func (db *DB) GetDueTopicsWithPoints() ([]DueTopicWithPoints, error) {
+	rows, err := db.conn.Query(`
+		SELECT lp.topic_id, t.name, t.chapter,
+		       SUM(CASE WHEN lp.due IS NOT NULL AND lp.due <= datetime('now') THEN 1 ELSE 0 END) as due_count,
+		       COUNT(*) as total_count,
+		       MIN(lp.stability) as min_stability
+		FROM learning_points lp
+		JOIN topics t ON lp.topic_id = t.id
+		GROUP BY lp.topic_id
+		HAVING due_count > 0
+		ORDER BY min_stability ASC`)
+	if err != nil {
+		return nil, err
 	}
-	_, err := db.conn.Exec(`
-		INSERT INTO quiz_log (topic_id, question, user_answer, correct, rating, ai_feedback)
-		VALUES (?, ?, ?, ?, ?, ?)`, topicID, question, recalledText, correct, rating, aiFeedback)
-	return err
+	defer rows.Close()
+
+	var results []DueTopicWithPoints
+	for rows.Next() {
+		var d DueTopicWithPoints
+		rows.Scan(&d.TopicID, &d.TopicName, &d.Chapter, &d.DuePointCount, &d.TotalPoints, &d.MinStability)
+		d.StrengthLabel = StrengthClassification(d.MinStability, 0)
+		if d.MinStability > 0 {
+			d.StrengthLabel = StrengthClassification(d.MinStability, int(fsrs.Review))
+		}
+		results = append(results, d)
+	}
+	return results, nil
 }
 
-func (db *DB) GetQuizLog(limit, offset int, topicFilter string, resultFilter string) ([]QuizLogEntry, int, error) {
+// GetPointReviewLog returns paginated point review log entries.
+func (db *DB) GetPointReviewLog(limit, offset int, topicFilter, ratingFilter, recallTypeFilter string) ([]PointReviewLogEntry, int, error) {
 	where := "1=1"
 	args := []interface{}{}
 	if topicFilter != "" {
-		where += " AND ql.topic_id = ?"
+		where += " AND prl.topic_id = ?"
 		args = append(args, topicFilter)
 	}
-	if resultFilter == "correct" {
-		where += " AND ql.correct = 1"
-	} else if resultFilter == "incorrect" {
-		where += " AND ql.correct = 0"
-	} else if resultFilter == "again" {
-		where += " AND ql.rating = 1"
-	} else if resultFilter == "hard" {
-		where += " AND ql.rating = 2"
-	} else if resultFilter == "good" {
-		where += " AND ql.rating = 3"
-	} else if resultFilter == "easy" {
-		where += " AND ql.rating = 4"
+	switch ratingFilter {
+	case "again":
+		where += " AND prl.rating = 1"
+	case "hard":
+		where += " AND prl.rating = 2"
+	case "good":
+		where += " AND prl.rating = 3"
+	case "easy":
+		where += " AND prl.rating = 4"
+	}
+	if recallTypeFilter != "" {
+		where += " AND prl.recall_type = ?"
+		args = append(args, recallTypeFilter)
 	}
 
 	var total int
 	countArgs := make([]interface{}, len(args))
 	copy(countArgs, args)
-	db.conn.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM quiz_log ql WHERE %s", where), countArgs...).Scan(&total)
+	db.conn.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM point_review_log prl WHERE %s", where), countArgs...).Scan(&total)
 
 	args = append(args, limit, offset)
 	rows, err := db.conn.Query(fmt.Sprintf(`
-		SELECT ql.id, ql.topic_id, ql.question, ql.user_answer, ql.correct, ql.rating, ql.ai_feedback, ql.timestamp,
-			   COALESCE(t.name, ql.topic_id)
-		FROM quiz_log ql
-		LEFT JOIN topics t ON ql.topic_id = t.id
+		SELECT prl.id, prl.learning_point_id, prl.topic_id, COALESCE(t.name, prl.topic_id),
+		       prl.session_id, prl.recall_type, prl.rating, prl.ai_feedback, prl.timestamp,
+		       COALESCE(lp.content, '')
+		FROM point_review_log prl
+		LEFT JOIN topics t ON prl.topic_id = t.id
+		LEFT JOIN learning_points lp ON prl.learning_point_id = lp.id
 		WHERE %s
-		ORDER BY ql.timestamp DESC
+		ORDER BY prl.timestamp DESC
 		LIMIT ? OFFSET ?`, where), args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 
-	var entries []QuizLogEntry
+	var entries []PointReviewLogEntry
 	for rows.Next() {
-		var e QuizLogEntry
-		var correct int
-		err := rows.Scan(&e.ID, &e.TopicID, &e.Question, &e.UserAnswer, &correct, &e.Rating, &e.AIFeedback, &e.Timestamp, &e.TopicName)
+		var e PointReviewLogEntry
+		err := rows.Scan(&e.ID, &e.LearningPointID, &e.TopicID, &e.TopicName,
+			&e.SessionID, &e.RecallType, &e.Rating, &e.AIFeedback, &e.Timestamp,
+			&e.PointContent)
 		if err != nil {
 			return nil, 0, err
 		}
-		e.Correct = correct == 1
 		entries = append(entries, e)
 	}
 	return entries, total, nil
 }
 
-func (db *DB) GetQuizLogForTopic(topicID string) ([]QuizLogEntry, error) {
+// GetPointReviewLogForTopic returns point review log entries for a specific topic.
+func (db *DB) GetPointReviewLogForTopic(topicID string) ([]PointReviewLogEntry, error) {
 	rows, err := db.conn.Query(`
-		SELECT id, topic_id, question, user_answer, correct, rating, ai_feedback, timestamp
-		FROM quiz_log WHERE topic_id = ? ORDER BY timestamp DESC`, topicID)
+		SELECT prl.id, prl.learning_point_id, prl.topic_id, '',
+		       prl.session_id, prl.recall_type, prl.rating, prl.ai_feedback, prl.timestamp,
+		       COALESCE(lp.content, '')
+		FROM point_review_log prl
+		LEFT JOIN learning_points lp ON prl.learning_point_id = lp.id
+		WHERE prl.topic_id = ?
+		ORDER BY prl.timestamp DESC`, topicID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var entries []QuizLogEntry
+	var entries []PointReviewLogEntry
 	for rows.Next() {
-		var e QuizLogEntry
-		var correct int
-		err := rows.Scan(&e.ID, &e.TopicID, &e.Question, &e.UserAnswer, &correct, &e.Rating, &e.AIFeedback, &e.Timestamp)
+		var e PointReviewLogEntry
+		err := rows.Scan(&e.ID, &e.LearningPointID, &e.TopicID, &e.TopicName,
+			&e.SessionID, &e.RecallType, &e.Rating, &e.AIFeedback, &e.Timestamp,
+			&e.PointContent)
 		if err != nil {
 			return nil, err
 		}
-		e.Correct = correct == 1
 		entries = append(entries, e)
 	}
 	return entries, nil
@@ -868,16 +999,16 @@ func (db *DB) GetTotalStats() TotalStats {
 	var s TotalStats
 	db.conn.QueryRow("SELECT COUNT(*) FROM topics").Scan(&s.TotalTopics)
 	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE times_seen > 0").Scan(&s.TopicsSeen)
-	db.conn.QueryRow("SELECT COUNT(*) FROM quiz_log").Scan(&s.TotalQuizzes)
+	db.conn.QueryRow("SELECT COUNT(*) FROM point_review_log").Scan(&s.TotalQuizzes)
 	db.conn.QueryRow("SELECT COUNT(*) FROM learning_points").Scan(&s.TotalLearningPoints)
 
 	var correct, total int
-	db.conn.QueryRow("SELECT COALESCE(SUM(quiz_correct), 0), COALESCE(SUM(quiz_total), 0) FROM topic_state").Scan(&correct, &total)
+	db.conn.QueryRow("SELECT COUNT(*) FROM point_review_log WHERE rating >= 3").Scan(&correct)
+	db.conn.QueryRow("SELECT COUNT(*) FROM point_review_log").Scan(&total)
 	if total > 0 {
 		s.QuizAccuracy = float64(correct) / float64(total)
 	}
 
-	// Calculate streak
 	s.Streak = db.calcStreak()
 	return s
 }
@@ -885,7 +1016,7 @@ func (db *DB) GetTotalStats() TotalStats {
 func (db *DB) calcStreak() int {
 	rows, err := db.conn.Query(`
 		SELECT DISTINCT date(timestamp) as d FROM (
-			SELECT timestamp FROM quiz_log
+			SELECT timestamp FROM point_review_log
 			UNION ALL
 			SELECT updated_at FROM learning_points
 			UNION ALL
@@ -934,16 +1065,12 @@ func (db *DB) GetChapterProgress() []ChapterProgress {
 		if t.TimesSeen > 0 {
 			cp.Seen++
 		}
-		cp.AvgWeight += t.SRWeight
 		cp.Topics = append(cp.Topics, t)
 	}
 
 	var result []ChapterProgress
 	for ch := 1; ch <= 12; ch++ {
 		if cp, ok := chapterMap[ch]; ok {
-			if cp.Total > 0 {
-				cp.AvgWeight /= float64(cp.Total)
-			}
 			result = append(result, *cp)
 		}
 	}
@@ -953,7 +1080,7 @@ func (db *DB) GetChapterProgress() []ChapterProgress {
 func (db *DB) GetActivityHeatmap(days int) []ActivityDay {
 	rows, err := db.conn.Query(`
 		SELECT date(timestamp) as d, COUNT(*) as c FROM (
-			SELECT timestamp FROM quiz_log
+			SELECT timestamp FROM point_review_log
 			UNION ALL
 			SELECT updated_at AS timestamp FROM learning_points
 			UNION ALL
@@ -982,14 +1109,17 @@ func (db *DB) GetContextSummary() (string, error) {
 	db.conn.QueryRow("SELECT COUNT(*) FROM topics").Scan(&totalTopics)
 	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE times_seen > 0").Scan(&seenTopics)
 
-	var criticalCount, weakCount, dueCount int
-	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE stability > 0 AND stability < 3").Scan(&criticalCount)
-	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE stability >= 3 AND stability < 14").Scan(&weakCount)
-	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE due IS NOT NULL AND due <= datetime('now')").Scan(&dueCount)
+	var criticalPoints, weakPoints, duePoints int
+	db.conn.QueryRow("SELECT COUNT(*) FROM learning_points WHERE stability > 0 AND stability < 3").Scan(&criticalPoints)
+	db.conn.QueryRow("SELECT COUNT(*) FROM learning_points WHERE stability >= 3 AND stability < 14").Scan(&weakPoints)
+	db.conn.QueryRow("SELECT COUNT(*) FROM learning_points WHERE due IS NOT NULL AND due <= datetime('now')").Scan(&duePoints)
+
+	var dueTopicCount int
+	db.conn.QueryRow(`SELECT COUNT(DISTINCT topic_id) FROM learning_points WHERE due IS NOT NULL AND due <= datetime('now')`).Scan(&dueTopicCount)
 
 	var recentCorrect, recentTotal int
-	db.conn.QueryRow(`SELECT COALESCE(SUM(correct), 0), COUNT(*)
-		FROM quiz_log WHERE timestamp >= date('now', '-30 days')`).Scan(&recentCorrect, &recentTotal)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE rating >= 3 AND timestamp >= date('now', '-30 days')`).Scan(&recentCorrect)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE timestamp >= date('now', '-30 days')`).Scan(&recentTotal)
 
 	retentionStr := "N/A"
 	if recentTotal > 0 {
@@ -998,22 +1128,29 @@ func (db *DB) GetContextSummary() (string, error) {
 
 	summary := fmt.Sprintf(`## Current Coverage
 - Topics: %d/%d seen
-- Due for review now: %d topics
-- Critical (stability < 3 days): %d topics
-- Weak (stability 3-14 days): %d topics
-- 30-day retention rate: %s (target: 90%%)`, seenTopics, totalTopics, dueCount, criticalCount, weakCount, retentionStr)
+- Due for review now: %d topics (%d points)
+- Critical points (stability < 3 days): %d
+- Weak points (stability 3-14 days): %d
+- 30-day retention rate: %s (target: 90%%)`, seenTopics, totalTopics, dueTopicCount, duePoints, criticalPoints, weakPoints, retentionStr)
 
 	return summary, nil
 }
 
 // FSRS-specific queries
 
-// GetStrengthDistribution returns counts of topics by strength classification.
+// GetStrengthDistribution returns counts of learning points by strength classification.
 func (db *DB) GetStrengthDistribution() StrengthDistribution {
-	topics, _ := db.GetAllTopicsWithState()
 	var dist StrengthDistribution
-	for _, t := range topics {
-		switch t.StrengthLabel {
+	rows, err := db.conn.Query(`SELECT card_state, stability FROM learning_points`)
+	if err != nil {
+		return dist
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cardState int
+		var stability float64
+		rows.Scan(&cardState, &stability)
+		switch StrengthClassification(stability, cardState) {
 		case "new":
 			dist.New++
 		case "critical":
@@ -1029,70 +1166,42 @@ func (db *DB) GetStrengthDistribution() StrengthDistribution {
 	return dist
 }
 
-// GetMasteryScore calculates the composite DDIA mastery metric.
+// GetMasteryScore calculates the composite DDIA mastery metric from point-level data.
 func (db *DB) GetMasteryScore() MasteryScore {
-	topics, _ := db.GetAllTopicsWithState()
-	totalTopics := len(topics)
+	var totalTopics, seenCount int
+	db.conn.QueryRow("SELECT COUNT(*) FROM topics").Scan(&totalTopics)
+	db.conn.QueryRow("SELECT COUNT(*) FROM topic_state WHERE times_seen > 0").Scan(&seenCount)
 	if totalTopics == 0 {
 		return MasteryScore{}
 	}
 
 	// Coverage (30%): topics seen / total
-	seenCount := 0
-	for _, t := range topics {
-		if t.TimesSeen > 0 {
-			seenCount++
-		}
-	}
 	coverage := float64(seenCount) / float64(totalTopics)
 
-	// Strength (25%): normalized average stability
-	totalStability := 0.0
-	stableCount := 0
-	for _, t := range topics {
-		if t.TimesSeen > 0 {
-			totalStability += t.Stability
-			stableCount++
-		}
-	}
+	// Strength (25%): normalized average stability from learning points
+	var avgStability sql.NullFloat64
+	db.conn.QueryRow(`SELECT AVG(stability) FROM learning_points WHERE stability > 0`).Scan(&avgStability)
 	strength := 0.0
-	if stableCount > 0 {
-		avgStability := totalStability / float64(stableCount)
-		// Normalize: 0 days = 0%, 60+ days = 100%
-		strength = min(avgStability/60.0, 1.0)
+	if avgStability.Valid {
+		strength = min(avgStability.Float64/60.0, 1.0)
 	}
 
-	// Retention (25%): 30-day quiz success rate
+	// Retention (25%): 30-day point review success rate
 	var recentCorrect, recentTotal int
-	db.conn.QueryRow(`SELECT COALESCE(SUM(correct), 0), COUNT(*)
-		FROM quiz_log WHERE timestamp >= date('now', '-30 days')`).Scan(&recentCorrect, &recentTotal)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE rating >= 3 AND timestamp >= date('now', '-30 days')`).Scan(&recentCorrect)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE timestamp >= date('now', '-30 days')`).Scan(&recentTotal)
 	retention := 0.0
 	if recentTotal > 0 {
 		retention = float64(recentCorrect) / float64(recentTotal)
 	}
 
-	// Recency (20%): % of seen topics reviewed within their due window
-	now := time.Now()
-	withinDue := 0
-	for _, t := range topics {
-		if t.TimesSeen == 0 {
-			continue
-		}
-		if t.Due == nil {
-			withinDue++ // no due date = not overdue
-			continue
-		}
-		dueTime, err := time.Parse("2006-01-02 15:04:05", *t.Due)
-		if err != nil {
-			continue
-		}
-		if now.Before(dueTime) || now.Sub(dueTime).Hours() < 24 {
-			withinDue++
-		}
-	}
+	// Recency (20%): % of learning points not overdue
+	var totalPoints, overduePoints int
+	db.conn.QueryRow(`SELECT COUNT(*) FROM learning_points WHERE stability > 0`).Scan(&totalPoints)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM learning_points WHERE due IS NOT NULL AND due < datetime('now') AND stability > 0`).Scan(&overduePoints)
 	recency := 0.0
-	if seenCount > 0 {
-		recency = float64(withinDue) / float64(seenCount)
+	if totalPoints > 0 {
+		recency = float64(totalPoints-overduePoints) / float64(totalPoints)
 	}
 
 	overall := (coverage*30 + strength*25 + retention*25 + recency*20)
@@ -1113,14 +1222,16 @@ func (db *DB) GetMasteryScore() MasteryScore {
 	}
 }
 
-// GetDueTopics returns topics that are currently due for review, ordered by urgency.
+// GetDueTopics returns topics with due learning points, ordered by urgency.
 func (db *DB) GetDueTopics() []DueTopicSummary {
 	rows, err := db.conn.Query(`
-		SELECT t.id, t.name, t.chapter, t.section_start, ts.stability, ts.card_state
+		SELECT t.id, t.name, t.chapter, t.section_start, MIN(lp.stability) as min_stability,
+		       SUM(CASE WHEN lp.due IS NOT NULL AND lp.due <= datetime('now') THEN 1 ELSE 0 END) as due_count
 		FROM topics t
-		JOIN topic_state ts ON t.id = ts.topic_id
-		WHERE ts.due IS NOT NULL AND ts.due <= datetime('now')
-		ORDER BY ts.stability ASC, ts.due ASC`)
+		JOIN learning_points lp ON t.id = lp.topic_id
+		GROUP BY t.id
+		HAVING due_count > 0
+		ORDER BY min_stability ASC`)
 	if err != nil {
 		return nil
 	}
@@ -1129,15 +1240,20 @@ func (db *DB) GetDueTopics() []DueTopicSummary {
 	var results []DueTopicSummary
 	for rows.Next() {
 		var d DueTopicSummary
-		var cardState int
-		rows.Scan(&d.TopicID, &d.TopicName, &d.Chapter, &d.SectionStart, &d.Stability, &cardState)
-		d.StrengthLabel = StrengthClassification(d.Stability, cardState)
+		var dueCount int
+		rows.Scan(&d.TopicID, &d.TopicName, &d.Chapter, &d.SectionStart, &d.Stability, &dueCount)
+		if d.Stability > 0 {
+			d.StrengthLabel = StrengthClassification(d.Stability, int(fsrs.Review))
+		} else {
+			d.StrengthLabel = StrengthClassification(d.Stability, int(fsrs.New))
+		}
+		d.DuePointCount = dueCount
 		results = append(results, d)
 	}
 	return results
 }
 
-// GetReviewForecast returns a 30-day forecast of expected daily review counts.
+// GetReviewForecast returns a 30-day forecast of expected daily point review counts.
 func (db *DB) GetReviewForecast() []ReviewForecastDay {
 	now := time.Now().Truncate(24 * time.Hour)
 	var forecast []ReviewForecastDay
@@ -1149,22 +1265,21 @@ func (db *DB) GetReviewForecast() []ReviewForecastDay {
 
 		var count int
 		db.conn.QueryRow(`
-			SELECT COUNT(*) FROM topic_state
+			SELECT COUNT(*) FROM learning_points
 			WHERE due IS NOT NULL AND due >= ? AND due < ?`, dayStart, dayEnd).Scan(&count)
 
-		// Also count overdue topics on day 0
 		if i == 0 {
 			var overdue int
 			db.conn.QueryRow(`
-				SELECT COUNT(*) FROM topic_state
+				SELECT COUNT(*) FROM learning_points
 				WHERE due IS NOT NULL AND due < ?`, dayStart).Scan(&overdue)
 			count += overdue
 		}
 
 		colorClass := "green"
-		if count > 8 {
+		if count > 20 {
 			colorClass = "red"
-		} else if count > 3 {
+		} else if count > 10 {
 			colorClass = "yellow"
 		}
 
@@ -1180,8 +1295,8 @@ func (db *DB) GetReviewForecast() []ReviewForecastDay {
 // GetRetentionRate returns the 30-day retention rate as a percentage.
 func (db *DB) GetRetentionRate() (float64, int) {
 	var correct, total int
-	db.conn.QueryRow(`SELECT COALESCE(SUM(correct), 0), COUNT(*)
-		FROM quiz_log WHERE timestamp >= date('now', '-30 days')`).Scan(&correct, &total)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE rating >= 3 AND timestamp >= date('now', '-30 days')`).Scan(&correct)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE timestamp >= date('now', '-30 days')`).Scan(&total)
 	if total == 0 {
 		return 0, 0
 	}
@@ -1200,22 +1315,19 @@ type BurnoutIndicators struct {
 func (db *DB) GetBurnoutIndicators() BurnoutIndicators {
 	var b BurnoutIndicators
 
-	// Quizzes and accuracy in last 7 days
 	var correct int
-	db.conn.QueryRow(`SELECT COUNT(*), COALESCE(SUM(correct), 0)
-		FROM quiz_log WHERE timestamp >= date('now', '-7 days')`).Scan(&b.QuizzesLast7d, &correct)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE timestamp >= date('now', '-7 days')`).Scan(&b.QuizzesLast7d)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE rating >= 3 AND timestamp >= date('now', '-7 days')`).Scan(&correct)
 	if b.QuizzesLast7d > 0 {
 		b.AccuracyLast7d = float64(correct) / float64(b.QuizzesLast7d)
 	}
 
-	// Learning point changes in last 7 days
 	db.conn.QueryRow(`SELECT COUNT(*) FROM learning_points WHERE updated_at >= date('now', '-7 days')`).Scan(&b.LearningPointsLast7d)
 
-	// Missed days in last 7 (days with zero activity)
 	var activeDays int
 	db.conn.QueryRow(`
 		SELECT COUNT(DISTINCT date(timestamp)) FROM (
-			SELECT timestamp FROM quiz_log WHERE timestamp >= date('now', '-7 days')
+			SELECT timestamp FROM point_review_log WHERE timestamp >= date('now', '-7 days')
 			UNION ALL
 			SELECT updated_at AS timestamp FROM learning_points WHERE updated_at >= date('now', '-7 days')
 			UNION ALL
@@ -1236,10 +1348,9 @@ type WeeklyQuizSummary struct {
 
 func (db *DB) GetWeeklyQuizSummary() WeeklyQuizSummary {
 	var s WeeklyQuizSummary
-	db.conn.QueryRow(`SELECT COUNT(*), COALESCE(SUM(correct), 0)
-		FROM quiz_log WHERE timestamp >= date('now', 'weekday 0', '-7 days')`).Scan(&s.QuizzesThisWeek, &s.CorrectThisWeek)
-	db.conn.QueryRow(`SELECT COUNT(DISTINCT topic_id)
-		FROM quiz_log WHERE timestamp >= date('now', 'weekday 0', '-7 days')`).Scan(&s.TopicsCovered)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE timestamp >= date('now', 'weekday 0', '-7 days')`).Scan(&s.QuizzesThisWeek)
+	db.conn.QueryRow(`SELECT COUNT(*) FROM point_review_log WHERE rating >= 3 AND timestamp >= date('now', 'weekday 0', '-7 days')`).Scan(&s.CorrectThisWeek)
+	db.conn.QueryRow(`SELECT COUNT(DISTINCT topic_id) FROM point_review_log WHERE timestamp >= date('now', 'weekday 0', '-7 days')`).Scan(&s.TopicsCovered)
 	return s
 }
 
