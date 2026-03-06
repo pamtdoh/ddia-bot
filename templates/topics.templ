@@ -62,7 +62,7 @@ templ TopicsTable(topics []TopicWithState) {
 				<th>Points</th>
 				<th>Stability</th>
 				<th>Strength</th>
-				<th>State</th>
+				<th>Reviewed</th>
 				<th>Due</th>
 				<th></th>
 			</tr>
@@ -70,7 +70,7 @@ templ TopicsTable(topics []TopicWithState) {
 		<tbody>
 			if len(topics) == 0 {
 				<tr>
-					<td colspan="9" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
+					<td colspan="8" style="text-align: center; color: var(--text-muted)">No topics match filters</td>
 				</tr>
 			}
 			for _, t := range topics {
@@ -93,7 +93,7 @@ templ TopicsTable(topics []TopicWithState) {
 						}
 					</td>
 					<td>@StrengthBadge(t.StrengthLabel)</td>
-					<td>@CardStateBadge(t.CardState)</td>
+					<td>{ fmt.Sprintf("%d/%d", t.ReviewedPoints, t.TotalPoints) }</td>
 					<td style="font-size: 13px; color: var(--text-muted)">
 						if t.Due != nil {
 							{ *t.Due }

@@ -211,7 +211,7 @@ IMPORTANT: Only review DUE points within each topic. Strong points are skipped.
 
 For each topic:
 1. Fetch ONLY due points: list-due-points <topic_id>
-2. Present the topic. Only quiz the due points, not the full set.
+2. Present the topic. Only review the due points, not the full set.
 3. Open with a broad prompt focused on the due points' concepts.
 4. Multi-turn conversation to draw out recall of due points only.
 5. Per-point tracking: as each due point is covered, classify recall:
@@ -260,7 +260,7 @@ func (b *Bot) handleStatus(chatID int64) {
 		sb.WriteString(fmt.Sprintf("*30-Day Retention:* %.0f%% (target: 90%%, %d point reviews)\n\n", retention, reviewCount))
 	}
 
-	sb.WriteString(fmt.Sprintf("*Streak:* %d days | *Topics seen:* %d/%d | *Learning points:* %d\n\n", stats.Streak, stats.TopicsSeen, stats.TotalTopics, stats.TotalLearningPoints))
+	sb.WriteString(fmt.Sprintf("*Streak:* %d days | *Topics seen:* %d/%d | *Due points:* %d\n\n", stats.Streak, stats.TopicsSeen, stats.TotalTopics, stats.DuePoints))
 
 	if len(dueTopics) > 0 {
 		var totalDuePoints int
@@ -307,11 +307,11 @@ func (b *Bot) handleExport(chatID int64) {
 	defer os.Remove(tmpFile.Name())
 
 	w := csv.NewWriter(tmpFile)
-	w.Write([]string{"Topic ID", "Name", "Chapter", "Times Seen", "Quiz Correct", "Quiz Total", "Accuracy", "Stability", "Difficulty", "Strength", "Card State", "Due", "Status", "Last Seen", "Total Points", "Due Points"})
+	w.Write([]string{"Topic ID", "Name", "Chapter", "Times Seen", "Review Correct", "Review Total", "Accuracy", "Stability", "Difficulty", "Strength", "Card State", "Due", "Status", "Last Seen", "Total Points", "Due Points"})
 	for _, t := range topics {
 		accuracy := ""
-		if t.QuizTotal > 0 {
-			accuracy = fmt.Sprintf("%.0f%%", float64(t.QuizCorrect)/float64(t.QuizTotal)*100)
+		if t.ReviewTotal > 0 {
+			accuracy = fmt.Sprintf("%.0f%%", float64(t.ReviewCorrect)/float64(t.ReviewTotal)*100)
 		}
 		lastSeen := ""
 		if t.LastSeen != nil {
@@ -329,7 +329,7 @@ func (b *Bot) handleExport(chatID int64) {
 		w.Write([]string{
 			t.ID, t.Name, fmt.Sprintf("%d", t.Chapter),
 			fmt.Sprintf("%d", t.TimesSeen),
-			fmt.Sprintf("%d", t.QuizCorrect), fmt.Sprintf("%d", t.QuizTotal),
+			fmt.Sprintf("%d", t.ReviewCorrect), fmt.Sprintf("%d", t.ReviewTotal),
 			accuracy, fmt.Sprintf("%.1f", t.Stability),
 			fmt.Sprintf("%.2f", t.Difficulty),
 			t.StrengthLabel, stateLabel, dueStr,

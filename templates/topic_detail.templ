@@ -34,7 +34,7 @@ templ TopicDetailPage(view TopicDetailView) {
 						—
 					}
 				</div>
-				<div class="subtitle">min stability across points</div>
+				<div class="subtitle">weakest reviewed point</div>
 			</div>
 			<div class="card">
 				<h3>Difficulty</h3>
@@ -58,11 +58,22 @@ templ TopicDetailPage(view TopicDetailView) {
 				<div class="subtitle">learning points</div>
 			</div>
 			<div class="card">
-				<h3>Last Rating</h3>
-				<div class="value">
-					@RatingBadge(view.Topic.LastRating)
+				<h3>Ratings</h3>
+				<div style="display: flex; gap: 8px; margin-top: 8px">
+					if view.RatingCounts[4] > 0 {
+						<span style="color: var(--green); font-size: 14px">Easy: { fmt.Sprintf("%d", view.RatingCounts[4]) }</span>
+					}
+					if view.RatingCounts[3] > 0 {
+						<span style="color: var(--yellow); font-size: 14px">Good: { fmt.Sprintf("%d", view.RatingCounts[3]) }</span>
+					}
+					if view.RatingCounts[2] > 0 {
+						<span style="color: var(--orange); font-size: 14px">Hard: { fmt.Sprintf("%d", view.RatingCounts[2]) }</span>
+					}
+					if view.RatingCounts[1] > 0 {
+						<span style="color: var(--red); font-size: 14px">Again: { fmt.Sprintf("%d", view.RatingCounts[1]) }</span>
+					}
 				</div>
-				<div class="subtitle">{ fmt.Sprintf("%d reviews, %d lapses", view.Topic.Reps, view.Topic.Lapses) }</div>
+				<div class="subtitle">{ fmt.Sprintf("%d total point reviews, %d lapses", view.TotalPointReviews, view.Topic.Lapses) }</div>
 			</div>
 		</div>
 
@@ -195,23 +206,39 @@ templ TopicDetailPage(view TopicDetailView) {
 				</div>
 			} else {
 				<div class="card">
-					<ol style="margin: 0; padding-left: 24px">
+					<div class="filters" style="margin-bottom: 12px">
+						<input type="text" id="lp-search" placeholder="Search points..."
+							   oninput="filterLearningPoints()"
+							   style="flex: 1; padding: 6px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px" />
+						<select id="lp-strength" onchange="filterLearningPoints()">
+							<option value="">All Strengths</option>
+							<option value="new">New</option>
+							<option value="critical">Critical</option>
+							<option value="weak">Weak</option>
+							<option value="moderate">Moderate</option>
+							<option value="strong">Strong</option>
+						</select>
+						<span id="lp-filter-count" style="font-size: 13px; color: var(--text-muted); align-self: center">
+							{ fmt.Sprintf("%d/%d points", len(view.LearningPoints), len(view.LearningPoints)) }
+						</span>
+					</div>
+					<ol id="learning-points-list" style="margin: 0; padding-left: 24px">
 						for _, point := range view.LearningPoints {
-							<li style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border)">
+							<li data-strength={ point.StrengthLabel }
+								style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border)">
 								<div style="display: flex; align-items: start; gap: 8px">
 									<div style="flex: 1; font-size: 13px">{ point.Content }</div>
 									<div style="display: flex; gap: 4px; flex-shrink: 0">
 										@SourceBadge(point.Source)
-										@StrengthBadge(point.StrengthLabel)
 									</div>
 								</div>
-								<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px; display: flex; gap: 12px">
-									<span>Updated: { point.UpdatedAt }</span>
+								<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px; display: flex; gap: 8px; align-items: center">
+									@StrengthBadge(point.StrengthLabel)
 									if point.Stability > 0 {
-										<span>Stability: { fmt.Sprintf("%.1fd", point.Stability) }</span>
+										<span>{ fmt.Sprintf("%.1fd", point.Stability) }</span>
 									}
 									if point.Due != nil {
-										<span>Due: { *point.Due }</span>
+										<span style={ dueDateColor(point.Due) }>{ relativeDue(point.Due) }</span>
 									}
 									if point.LastRating > 0 {
 										<span>Last: @RatingBadge(point.LastRating)</span>

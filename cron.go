@@ -18,14 +18,14 @@ func StartCron(bot *Bot, cardHour int, tz *time.Location) *cron.Cron {
 		go runDailyRefinement(bot)
 	})
 
-	// Weekly quiz on Sundays
+	// Weekly review on Sundays
 	weeklySpec := fmt.Sprintf("0 %d * * 0", cardHour)
 	c.AddFunc(weeklySpec, func() {
-		go runWeeklyQuiz(bot)
+		go runWeeklyReview(bot)
 	})
 
 	c.Start()
-	log.Printf("cron started: daily refinement at %d:00, weekly quiz Sundays at %d:00 (%s)", cardHour, cardHour, tz)
+	log.Printf("cron started: daily refinement at %d:00, weekly review Sundays at %d:00 (%s)", cardHour, cardHour, tz)
 	return c
 }
 
@@ -80,10 +80,10 @@ Keep the summary concise. Format for Telegram with *bold* headers.`, strings.Joi
 	log.Printf("daily refinement completed for %d topics", len(topics))
 }
 
-func runWeeklyQuiz(bot *Bot) {
-	topics, err := PickWeeklyQuizTopics(bot.db, 5)
+func runWeeklyReview(bot *Bot) {
+	topics, err := PickWeeklyReviewTopics(bot.db, 5)
 	if err != nil || len(topics) == 0 {
-		log.Printf("weekly quiz: no topics available: %v", err)
+		log.Printf("weekly review: no topics available: %v", err)
 		return
 	}
 
@@ -91,15 +91,15 @@ func runWeeklyQuiz(bot *Bot) {
 	var topicList []string
 	for _, t := range topics {
 		status := fmt.Sprintf("stability: %.0fd, %s", t.Stability, t.StrengthLabel)
-		if t.QuizTotal > 0 {
-			accuracy := float64(t.QuizCorrect) / float64(t.QuizTotal) * 100
+		if t.ReviewTotal > 0 {
+			accuracy := float64(t.ReviewCorrect) / float64(t.ReviewTotal) * 100
 			status += fmt.Sprintf(", %.0f%% accuracy", accuracy)
 		}
 		topicList = append(topicList, fmt.Sprintf("• %s (Ch%d — %s)", t.Name, t.Chapter, status))
 	}
 
 	// Get weekly summary for context
-	summary := bot.db.GetWeeklyQuizSummary()
+	summary := bot.db.GetWeeklyReviewSummary()
 	mastery := bot.db.GetMasteryScore()
 	dist := bot.db.GetStrengthDistribution()
 
@@ -116,13 +116,13 @@ func runWeeklyQuiz(bot *Bot) {
 		stabilityContext = fmt.Sprintf("\n%d topics have reached Moderate or Strong stability (14+ days).", improvedCount)
 	}
 
-	task := fmt.Sprintf(`It's Sunday — time for the weekly summary and quiz!
+	task := fmt.Sprintf(`It's Sunday — time for the weekly summary and review!
 
-This week's study stats: %d quizzes taken, %d correct, %d topics covered.
+This week's study stats: %d reviews completed, %d correct, %d topics covered.
 Mastery Score: %.0f/100 (Coverage: %.0f%%, Strength: %.0f%%, Retention: %.0f%%)
 Strength distribution: %d Critical, %d Weak, %d Moderate, %d Strong%s
 
-Topics selected for this week's quiz (based on FSRS — most critical/weak first):
+Topics selected for this week's review (based on FSRS — most critical/weak first):
 %s
 
 Instructions:
@@ -131,11 +131,11 @@ Instructions:
 3. Mention the SR loop: "Study → Review → Strengthen → Longer intervals → Fewer reviews"
 4. List the topics that will be covered with their strength labels
 5. Tell them to reply when they're ready to start
-6. The actual quiz will happen interactively through the normal conversation flow
+6. The actual review will happen interactively through the normal conversation flow
 
-Do NOT ask quiz questions yet — just send the introduction message.
+Do NOT ask review questions yet — just send the introduction message.
 Format for Telegram with *bold* headers.`,
-		summary.QuizzesThisWeek, summary.CorrectThisWeek, summary.TopicsCovered,
+		summary.ReviewsThisWeek, summary.CorrectThisWeek, summary.TopicsCovered,
 		mastery.Overall, mastery.Coverage, mastery.Strength, mastery.Retention,
 		dist.Critical, dist.Weak, dist.Moderate, dist.Strong,
 		stabilityContext,
@@ -143,16 +143,15 @@ Format for Telegram with *bold* headers.`,
 
 	response, err := InvokeClaudeCron(bot.dbPath, bot.helperPath, bot.docsPath, bot.webBaseURL, cronNotesContent(bot), task)
 	if err != nil {
-		log.Printf("weekly quiz initiation failed: %v", err)
+		log.Printf("weekly review initiation failed: %v", err)
 		// Rich fallback
-		response = fmt.Sprintf("*Weekly Quiz Time!*\n\nThis week we'll cover:\n%s\n\nReply when you're ready to start!", strings.Join(topicList, "\n"))
+		response = fmt.Sprintf("*Weekly Review Time!*\n\nThis week we'll cover:\n%s\n\nReply when you're ready to start!", strings.Join(topicList, "\n"))
 	}
 
 	bot.sendCronMessage(response)
-	log.Printf("weekly quiz initiated with %d topics", len(topics))
+	log.Printf("weekly review initiated with %d topics", len(topics))
 }
 
 func cronNotesContent(bot *Bot) string {
 	return bot.formatNotes()
 }
-

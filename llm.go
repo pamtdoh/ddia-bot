@@ -36,8 +36,8 @@ You have read access to a SQLite database at: %s
 - id TEXT PK, name TEXT, chapter INTEGER, section_start TEXT, section_end TEXT, related_topics TEXT (JSON array), sort_order INTEGER
 
 **topic_state** — per-topic tracking (last_seen, times_seen, etc. — FSRS state is on learning_points)
-- topic_id TEXT PK FK, last_seen DATETIME, times_seen INTEGER, last_quiz DATETIME
-- quiz_correct INTEGER, quiz_total INTEGER
+- topic_id TEXT PK FK, last_seen DATETIME, times_seen INTEGER, last_review DATETIME
+- review_correct INTEGER, review_total INTEGER
 
 **learning_points** — distinct facts/angles about a topic with per-point FSRS scheduling
 - id PK, topic_id FK, content TEXT, source TEXT (book/conversation/research), created_at, updated_at
@@ -134,7 +134,7 @@ All commands output JSON with an "ok" field. Always check the response.
 	sb.WriteString(fmt.Sprintf("%scat %s/ch*.md%s\n", bt, docsPath, bt))
 	sb.WriteString(fmt.Sprintf("%sgrep -i \"topic keyword\" %s/ch*.md%s\n\n", bt, docsPath, bt))
 
-	sb.WriteString(`**IMPORTANT**: Always ground your responses in the actual book text. Read the relevant chapter file before generating cards or quiz questions. Never make up content that isn't in the book.
+	sb.WriteString(`**IMPORTANT**: Always ground your responses in the actual book text. Read the relevant chapter file before generating cards or review questions. Never make up content that isn't in the book.
 
 ## Conversational Reviews (Per-Point FSRS)
 

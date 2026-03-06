@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // StatusBadge renders a topic status badge.
@@ -214,7 +215,7 @@ func RecallTypeBadge(recallType string) templ.Component {
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(recallType)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 65, Col: 48}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 66, Col: 48}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
@@ -323,7 +324,7 @@ func SourceBadge(source string) templ.Component {
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(source)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 93, Col: 68}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 94, Col: 68}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -367,7 +368,7 @@ func LearnMore(title, content string) templ.Component {
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 100, Col: 44}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 101, Col: 44}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 		if templ_7745c5c3_Err != nil {
@@ -380,7 +381,7 @@ func LearnMore(title, content string) templ.Component {
 		var templ_7745c5c3_Var11 string
 		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(content)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 102, Col: 12}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 103, Col: 12}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 		if templ_7745c5c3_Err != nil {
@@ -423,7 +424,7 @@ func ProgressBar(pct float64, color string) templ.Component {
 		var templ_7745c5c3_Var13 string
 		templ_7745c5c3_Var13, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(fmt.Sprintf("width: %.0f%%; background: var(--%s)", clampPct(pct), color))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 110, Col: 110}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `templates/components.templ`, Line: 111, Col: 110}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {
@@ -474,30 +475,53 @@ func clampPct(pct float64) float64 {
 	return pct
 }
 
-// Helpers for chart data JSON generation
-func topicCoverageChartJSON(seen, total int) string {
-	unseen := total - seen
-	config := map[string]any{
-		"type": "doughnut",
-		"data": map[string]any{
-			"labels": []string{"Seen", "Unseen"},
-			"datasets": []map[string]any{{
-				"data":            []int{seen, unseen},
-				"backgroundColor": []string{"#3fb950", "#30363d"},
-				"borderWidth":     0,
-			}},
-		},
-		"options": map[string]any{
-			"responsive":          true,
-			"maintainAspectRatio": false,
-			"plugins": map[string]any{
-				"legend": map[string]any{"position": "bottom", "labels": map[string]any{"color": "#8b949e"}},
-			},
-		},
+// relativeDue formats a due date as a relative string like "due in 2d" or "overdue 3d".
+func relativeDue(due *string) string {
+	if due == nil {
+		return ""
 	}
-	b, _ := json.Marshal(config)
-	return string(b)
+	t, err := time.Parse("2006-01-02T15:04:05Z", *due)
+	if err != nil {
+		t, err = time.Parse("2006-01-02 15:04:05", *due)
+	}
+	if err != nil {
+		return *due
+	}
+	now := time.Now()
+	days := int(t.Sub(now).Hours() / 24)
+	switch {
+	case days < -1:
+		return fmt.Sprintf("overdue %dd", -days)
+	case days == -1:
+		return "overdue 1d"
+	case days == 0:
+		return "due today"
+	case days == 1:
+		return "due in 1d"
+	default:
+		return fmt.Sprintf("due in %dd", days)
+	}
 }
+
+// dueDateColor returns a CSS style for overdue dates (red) or empty for future dates.
+func dueDateColor(due *string) string {
+	if due == nil {
+		return ""
+	}
+	t, err := time.Parse("2006-01-02T15:04:05Z", *due)
+	if err != nil {
+		t, err = time.Parse("2006-01-02 15:04:05", *due)
+	}
+	if err != nil {
+		return ""
+	}
+	if t.Before(time.Now()) {
+		return "color: var(--red)"
+	}
+	return ""
+}
+
+// Helpers for chart data JSON generation
 
 func chapterProgressChartJSON(chapters []ChapterProgress) string {
 	var labels []string

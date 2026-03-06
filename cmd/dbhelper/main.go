@@ -225,11 +225,11 @@ func cmdRecordPointReview(db *sql.DB, args []string) {
 
 	updatePointFSRSState(db, pointID, newCard, rating)
 
-	// Also update topic_state last_quiz and times_seen
+	// Also update topic_state last_review and times_seen
 	var topicID string
 	db.QueryRow("SELECT topic_id FROM learning_points WHERE id = ?", pointID).Scan(&topicID)
 	if topicID != "" {
-		db.Exec(`UPDATE topic_state SET last_quiz = CURRENT_TIMESTAMP, last_seen = CURRENT_TIMESTAMP WHERE topic_id = ?`, topicID)
+		db.Exec(`UPDATE topic_state SET last_review = CURRENT_TIMESTAMP, last_seen = CURRENT_TIMESTAMP WHERE topic_id = ?`, topicID)
 	}
 
 	ratingLabels := map[int]string{1: "Again", 2: "Hard", 3: "Good", 4: "Easy"}

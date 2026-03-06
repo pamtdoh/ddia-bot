@@ -154,8 +154,8 @@ func PickTopicsForRefinement(db *DB) ([]TopicWithState, error) {
 	return result, nil
 }
 
-// PickWeeklyQuizTopics selects topics for the weekly quiz based on FSRS state.
-func PickWeeklyQuizTopics(db *DB, count int) ([]TopicWithState, error) {
+// PickWeeklyReviewTopics selects topics for the weekly review based on FSRS state.
+func PickWeeklyReviewTopics(db *DB, count int) ([]TopicWithState, error) {
 	topics, err := db.GetAllTopicsWithState()
 	if err != nil {
 		return nil, err

@@ -4,12 +4,12 @@ package templates
 // Templates need their own type definitions since they're in a sub-package.
 
 type TotalStats struct {
-	TotalTopics         int
-	TopicsSeen          int
-	QuizAccuracy        float64
-	Streak              int
-	TotalQuizzes        int
-	TotalLearningPoints int
+	TotalTopics    int
+	TopicsSeen     int
+	ReviewAccuracy float64
+	Streak         int
+	TotalReviews   int
+	DuePoints      int
 }
 
 type ChapterProgress struct {
@@ -32,23 +32,24 @@ type TopicWithState struct {
 	TopicID       string
 	LastSeen      *string
 	TimesSeen     int
-	LastQuiz      *string
-	QuizCorrect   int
-	QuizTotal     int
+	LastReview    *string
+	ReviewCorrect int
+	ReviewTotal   int
 	StatusLabel   string
 	// FSRS fields (derived from point aggregates)
-	CardState     int     // 0=New, 1=Learning, 2=Review, 3=Relearning
-	Stability     float64 // min stability across points
-	Difficulty    float64 // avg difficulty across points
-	Due           *string // earliest due across points
-	Reps          int
-	Lapses        int
-	LastRating    int // 1-4: Again/Hard/Good/Easy
-	ElapsedDays   int
-	ScheduledDays int
-	StrengthLabel string // new/critical/weak/moderate/strong
-	DuePointCount int    // number of due learning points
-	TotalPoints   int    // total learning points
+	CardState      int     // 0=New, 1=Learning, 2=Review, 3=Relearning
+	Stability      float64 // min stability across reviewed points
+	Difficulty     float64 // avg difficulty across points
+	Due            *string // earliest due across points
+	Reps           int
+	Lapses         int
+	LastRating     int // 1-4: Again/Hard/Good/Easy
+	ElapsedDays    int
+	ScheduledDays  int
+	StrengthLabel  string // new/critical/weak/moderate/strong
+	DuePointCount  int    // number of due learning points
+	TotalPoints    int    // total learning points
+	ReviewedPoints int    // learning points with stability > 0
 }
 
 type LearningPoint struct {
@@ -93,8 +94,8 @@ type ActivityDay struct {
 	Count int
 }
 
-type WeeklyQuizSummary struct {
-	QuizzesThisWeek int
+type WeeklyReviewSummary struct {
+	ReviewsThisWeek int
 	CorrectThisWeek int
 	TopicsCovered   int
 }
@@ -134,20 +135,44 @@ type DueTopicSummary struct {
 	DuePointCount int
 }
 
+type RecentReviewSession struct {
+	SessionID  string
+	TopicID    string
+	TopicName  string
+	Timestamp  string
+	PointCount int
+	Good       int
+	Weak       int
+}
+
+type ReviewSession struct {
+	SessionID  string
+	TopicID    string
+	TopicName  string
+	Timestamp  string
+	EntryCount int
+	Unprompted int
+	Nudged     int
+	Missed     int
+	Good       int
+	Weak       int
+	Entries    []PointReviewLogEntry
+}
+
 // View models
 
 type DashboardSummary struct {
-	Stats          TotalStats
-	Chapters       []ChapterProgress
-	Activity       []ActivityDay
-	LearningPoints []LearningPoint
-	WeeklyQuiz     WeeklyQuizSummary
-	Mastery        MasteryScore
-	Strength       StrengthDistribution
-	Forecast       []ReviewForecastDay
-	DueTopics      []DueTopicSummary
-	RetentionPct   float64
-	ReviewCount    int
+	Stats         TotalStats
+	Chapters      []ChapterProgress
+	Activity      []ActivityDay
+	RecentReviews []RecentReviewSession
+	WeeklyReview  WeeklyReviewSummary
+	Mastery       MasteryScore
+	Strength      StrengthDistribution
+	Forecast      []ReviewForecastDay
+	DueTopics     []DueTopicSummary
+	RetentionPct  float64
+	ReviewCount   int
 }
 
 type TopicsPageView struct {
@@ -157,10 +182,12 @@ type TopicsPageView struct {
 }
 
 type TopicDetailView struct {
-	Topic          TopicWithState
-	PointReviewLog []PointReviewLogEntry
-	LearningPoints []LearningPointWithState
-	Related        []TopicWithState
+	Topic             TopicWithState
+	PointReviewLog    []PointReviewLogEntry
+	LearningPoints    []LearningPointWithState
+	Related           []TopicWithState
+	RatingCounts      [5]int // index 1-4: Again/Hard/Good/Easy counts
+	TotalPointReviews int
 }
 
 type ReviewsPageView struct {
@@ -172,4 +199,6 @@ type ReviewsPageView struct {
 	ResultFilter     string
 	RecallTypeFilter string
 	AllTopics        []TopicWithState
+	ViewMode         string // "" (default flat) or "sessions"
+	Sessions         []ReviewSession
 }

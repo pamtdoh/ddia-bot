@@ -53,9 +53,9 @@ type TopicState struct {
 	TopicID       string
 	LastSeen      *string
 	TimesSeen     int
-	LastQuiz      *string
-	QuizCorrect   int
-	QuizTotal     int
+	LastReview    *string
+	ReviewCorrect int
+	ReviewTotal   int
 	CardState     int     // fsrs.State: 0=New, 1=Learning, 2=Review, 3=Relearning
 	Stability     float64 // FSRS stability (days until recall drops to target retention)
 	Difficulty    float64 // FSRS difficulty (how hard to increase stability)
@@ -73,10 +73,11 @@ type TopicState struct {
 type TopicWithState struct {
 	Topic
 	TopicState
-	StatusLabel   string
-	StrengthLabel string // Critical/Weak/Moderate/Strong based on FSRS stability
-	DuePointCount int    // number of learning points currently due
-	TotalPoints   int    // total learning points for this topic
+	StatusLabel    string
+	StrengthLabel  string // Critical/Weak/Moderate/Strong based on FSRS stability
+	DuePointCount  int    // number of learning points currently due
+	TotalPoints    int    // total learning points for this topic
+	ReviewedPoints int    // learning points with stability > 0
 }
 
 // PointReviewLogEntry records a single per-point review.
@@ -189,12 +190,12 @@ var ChapterNames = map[int]string{
 // Stats structures for the web dashboard.
 
 type TotalStats struct {
-	TotalTopics  int
-	TopicsSeen   int
-	QuizAccuracy float64
-	Streak       int
-	TotalQuizzes int
-	TotalLearningPoints int
+	TotalTopics    int
+	TopicsSeen     int
+	ReviewAccuracy float64
+	Streak         int
+	TotalReviews   int
+	DuePoints      int
 }
 
 type ChapterProgress struct {
@@ -262,6 +263,32 @@ type DueTopicSummary struct {
 	StrengthLabel string
 	Stability     float64
 	DuePointCount int
+}
+
+// RecentReviewSession represents a recent review session for dashboard display.
+type RecentReviewSession struct {
+	SessionID  string
+	TopicID    string
+	TopicName  string
+	Timestamp  string
+	PointCount int
+	Good       int // rating >= 3
+	Weak       int // rating <= 2
+}
+
+// ReviewSession represents a full review session with entries.
+type ReviewSession struct {
+	SessionID  string
+	TopicID    string
+	TopicName  string
+	Timestamp  string
+	EntryCount int
+	Unprompted int
+	Nudged     int
+	Missed     int
+	Good       int // rating >= 3
+	Weak       int // rating <= 2
+	Entries    []PointReviewLogEntry
 }
 
 // NewFSRSParams creates FSRS parameters with sensible defaults.

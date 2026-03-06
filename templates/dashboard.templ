@@ -5,6 +5,7 @@ import "fmt"
 templ Dashboard(summary DashboardSummary) {
 	@Layout("DDIA Study Dashboard", "dashboard") {
 		<h1 class="page-title">Dashboard</h1>
+		@LearnMore("How does this work?", "This system uses FSRS (Free Spaced Repetition Scheduler) to schedule reviews of individual learning points extracted from DDIA. Each point has its own stability (how many days before you forget) and difficulty rating. When you do a /review on Telegram, only due points are tested — strong points are skipped, so sessions get shorter as you learn. Your recall is classified as Unprompted (remembered without help), Nudged (needed a hint), or Missed (couldn't recall), which maps to FSRS ratings: Easy (4), Good (3), Hard (2), Again (1). Points you miss get scheduled sooner; points you nail get pushed further out.")
 
 		<!-- Mastery Score -->
 		<div class="card mastery-card" style={ fmt.Sprintf("border-left: 4px solid var(--%s)", summary.Mastery.ColorClass) }>
@@ -35,12 +36,12 @@ templ Dashboard(summary DashboardSummary) {
 					</div>
 				</div>
 			</div>
-			@LearnMore("How is mastery calculated?", "Mastery is a composite of 4 factors: Coverage (30%) — topics seen vs total; Strength (25%) — average stability across topics; Retention (25%) — 30-day quiz success rate vs 90% target; Recency (20%) — % of topics reviewed within their due window. Score is color-coded: Red (<40), Yellow (40-70), Green (70+).")
+			@LearnMore("How is mastery calculated?", "Mastery is a composite of 4 factors: Coverage (30%) — topics seen vs total; Strength (25%) — average stability across reviewed learning points, normalized to 60 days; Retention (25%) — 30-day review success rate vs 90% target; Recency (20%) — % of reviewed learning points not yet overdue. Score is color-coded: Red (<40), Yellow (40-70), Green (70+).")
 		</div>
 
 		<!-- Stats Cards -->
 		<div id="stats" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="innerHTML" style="margin-top: 16px">
-			@StatsCards(summary.Stats)
+			@StatsCards(summary.Stats, summary.WeeklyReview.ReviewsThisWeek)
 		</div>
 
 		<!-- Strength Distribution + Retention -->
@@ -83,7 +84,7 @@ templ Dashboard(summary DashboardSummary) {
 				} else {
 					<div class="empty-state" style="margin-top: 12px">No reviews in the last 30 days</div>
 				}
-				@LearnMore("What is retention?", "Retention is your 30-day quiz success rate. FSRS targets 90% recall — if retention drops below this, topics will be scheduled more frequently to keep your memory strong. Higher retention means your reviews are well-timed.")
+				@LearnMore("What is retention?", "Retention is your 30-day review success rate (Good or Easy ratings). FSRS targets 90% recall — if retention drops below this, learning points will be scheduled more frequently. Higher retention means your reviews are well-timed.")
 			</div>
 		</div>
 
@@ -134,31 +135,7 @@ templ Dashboard(summary DashboardSummary) {
 				} else {
 					<div class="empty-state" style="margin-top: 12px">No forecast data yet</div>
 				}
-				@LearnMore("What is the forecast?", "The review forecast predicts how many topics will be due each day over the next 30 days. Plan your study time around spike days. Green (1-3), Yellow (4-8), Red (9+) topics per day.")
-			</div>
-		</div>
-
-		<!-- Charts Row -->
-		<div class="grid grid-2" style="margin-top: 16px">
-			<div class="card" id="topic-coverage">
-				<h3>Topic Coverage</h3>
-				if summary.Stats.TotalTopics > 0 {
-					<div class="chart-container" data-chart={ topicCoverageChartJSON(summary.Stats.TopicsSeen, summary.Stats.TotalTopics) }>
-						<canvas></canvas>
-					</div>
-				} else {
-					<div class="empty-state">No topics loaded</div>
-				}
-			</div>
-			<div class="card" id="chapter-bars">
-				<h3>Chapter Progress</h3>
-				if len(summary.Chapters) > 0 {
-					<div class="chart-container" data-chart={ chapterProgressChartJSON(summary.Chapters) }>
-						<canvas></canvas>
-					</div>
-				} else {
-					<div class="empty-state">No chapter data</div>
-				}
+				@LearnMore("What is the forecast?", "The review forecast predicts how many learning points will be due each day over the next 30 days. Plan your study time around spike days. Green (1-10), Yellow (11-20), Red (21+) points per day.")
 			</div>
 		</div>
 
@@ -169,38 +146,36 @@ templ Dashboard(summary DashboardSummary) {
 			</div>
 		</div>
 
-		<!-- Weekly Quiz Summary + Recent Learning Points -->
+		<!-- Weekly Reviews + Recent Reviews -->
 		<div class="grid grid-2" style="margin-top: 16px">
-			<div class="card" id="weekly-quiz" hx-get="/partials/weekly-quiz" hx-trigger="every 60s" hx-swap="innerHTML">
-				@WeeklyQuizCard(summary.WeeklyQuiz)
+			<div class="card" id="weekly-review" hx-get="/partials/weekly-review" hx-trigger="every 60s" hx-swap="innerHTML">
+				@WeeklyReviewCard(summary.WeeklyReview)
 			</div>
-			<div class="card" id="recent-learning-points" hx-get="/partials/recent-learning-points" hx-trigger="every 60s" hx-swap="innerHTML">
-				@RecentLearningPoints(summary.LearningPoints)
+			<div class="card">
+				@RecentReviews(summary.RecentReviews)
 			</div>
 		</div>
 	}
 }
 
-templ StatsCards(stats TotalStats) {
+templ StatsCards(stats TotalStats, weeklyReviews int) {
 	<div class="grid grid-4">
 		<div class="card">
-			<h3>Topics Seen</h3>
-			<div class="value">{ fmt.Sprintf("%d/%d", stats.TopicsSeen, stats.TotalTopics) }</div>
-			<div class="subtitle">
-				{ fmt.Sprintf("%.0f%% coverage", func() float64 {
-					if stats.TotalTopics == 0 { return 0 }
-					return float64(stats.TopicsSeen) / float64(stats.TotalTopics) * 100
-				}()) }
-			</div>
+			<h3>Due Points</h3>
+			<div class="value" style={ func() string {
+				if stats.DuePoints > 0 { return "color: var(--red)" }
+				return "color: var(--green)"
+			}() }>{ fmt.Sprintf("%d", stats.DuePoints) }</div>
+			<div class="subtitle">points due now</div>
 		</div>
 		<div class="card">
-			<h3>Quiz Accuracy</h3>
+			<h3>Review Accuracy</h3>
 			<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
-				if stats.QuizAccuracy >= 0.8 { return "green" }
-				if stats.QuizAccuracy >= 0.5 { return "yellow" }
+				if stats.ReviewAccuracy >= 0.8 { return "green" }
+				if stats.ReviewAccuracy >= 0.5 { return "yellow" }
 				return "red"
-			}()) }>{ fmt.Sprintf("%.0f%%", stats.QuizAccuracy * 100) }</div>
-			<div class="subtitle">{ fmt.Sprintf("%d quizzes taken", stats.TotalQuizzes) }</div>
+			}()) }>{ fmt.Sprintf("%.0f%%", stats.ReviewAccuracy * 100) }</div>
+			<div class="subtitle">{ fmt.Sprintf("%d reviews", stats.TotalReviews) }</div>
 		</div>
 		<div class="card">
 			<h3>Study Streak</h3>
@@ -208,9 +183,9 @@ templ StatsCards(stats TotalStats) {
 			<div class="subtitle">consecutive days</div>
 		</div>
 		<div class="card">
-			<h3>Learning Points</h3>
-			<div class="value" style="color: var(--purple)">{ fmt.Sprintf("%d", stats.TotalLearningPoints) }</div>
-			<div class="subtitle">points captured</div>
+			<h3>Points This Week</h3>
+			<div class="value" style="color: var(--purple)">{ fmt.Sprintf("%d", weeklyReviews) }</div>
+			<div class="subtitle">points reviewed</div>
 		</div>
 	</div>
 }
@@ -236,21 +211,21 @@ templ Heatmap(activity []ActivityDay, streak int) {
 	@LearnMore("Why track activity?", "Consistent daily review builds memory better than cramming. Even 10 minutes daily is effective. The heatmap shows your study consistency over the past 90 days.")
 }
 
-templ WeeklyQuizCard(wq WeeklyQuizSummary) {
-	<h3>This Week's Quizzes</h3>
-	if wq.QuizzesThisWeek == 0 {
-		<p style="color: var(--text-muted); margin-top: 12px">No quizzes this week yet. Use /review to start one!</p>
+templ WeeklyReviewCard(wq WeeklyReviewSummary) {
+	<h3>This Week's Reviews</h3>
+	if wq.ReviewsThisWeek == 0 {
+		<p style="color: var(--text-muted); margin-top: 12px">No reviews this week yet. Use /review to start one!</p>
 	} else {
 		<div class="grid grid-3" style="margin-top: 12px">
 			<div style="text-align: center">
-				<div style="font-size: 24px; font-weight: 700">{ fmt.Sprintf("%d", wq.QuizzesThisWeek) }</div>
-				<div style="font-size: 13px; color: var(--text-muted)">questions</div>
+				<div style="font-size: 24px; font-weight: 700">{ fmt.Sprintf("%d", wq.ReviewsThisWeek) }</div>
+				<div style="font-size: 13px; color: var(--text-muted)">points reviewed</div>
 			</div>
 			<div style="text-align: center">
 				<div style="font-size: 24px; font-weight: 700; color: var(--green)">
 					{ fmt.Sprintf("%.0f%%", func() float64 {
-						if wq.QuizzesThisWeek == 0 { return 0 }
-						return float64(wq.CorrectThisWeek) / float64(wq.QuizzesThisWeek) * 100
+						if wq.ReviewsThisWeek == 0 { return 0 }
+						return float64(wq.CorrectThisWeek) / float64(wq.ReviewsThisWeek) * 100
 					}()) }
 				</div>
 				<div style="font-size: 13px; color: var(--text-muted)">accuracy</div>
@@ -263,25 +238,35 @@ templ WeeklyQuizCard(wq WeeklyQuizSummary) {
 	}
 }
 
-templ RecentLearningPoints(points []LearningPoint) {
-	<h3>Recent Learning Points</h3>
-	if len(points) == 0 {
-		<p style="color: var(--text-muted); margin-top: 12px">No learning points yet. They'll be created during daily refinement and conversations.</p>
+templ RecentReviews(sessions []RecentReviewSession) {
+	<h3>Recent Reviews</h3>
+	if len(sessions) == 0 {
+		<p style="color: var(--text-muted); margin-top: 12px">No review sessions yet. Use /review on Telegram to start one!</p>
 	} else {
-		for _, point := range points {
-			<div style="margin-top: 12px; padding: 12px; background: var(--surface-2); border-radius: 6px">
-				<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
-					<div style="display: flex; align-items: center; gap: 8px">
-						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", point.TopicID)) }>
-							<strong>{ point.TopicName }</strong>
-						</a>
-						@SourceBadge(point.Source)
-					</div>
-					<span style="color: var(--text-muted); font-size: 13px">{ point.UpdatedAt }</span>
+		for _, s := range sessions {
+			<div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border)">
+				<div>
+					<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } style="font-size: 13px">
+						{ s.TopicName }
+					</a>
+					<span style="font-size: 12px; color: var(--text-muted); margin-left: 4px">
+						{ fmt.Sprintf("%d pts", s.PointCount) }
+					</span>
 				</div>
-				<div style="font-size: 13px">{ point.Content }</div>
+				<div style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+					if s.Good > 0 {
+						<span style="color: var(--green)">{ fmt.Sprintf("%d Good", s.Good) }</span>
+					}
+					if s.Weak > 0 {
+						<span style="color: var(--red)">{ fmt.Sprintf("%d Weak", s.Weak) }</span>
+					}
+					<span style="color: var(--text-muted)">{ s.Timestamp[:10] }</span>
+				</div>
 			</div>
 		}
+		<div style="text-align: center; margin-top: 8px">
+			<a href="/reviews?view=sessions" style="font-size: 13px">View all sessions →</a>
+		</div>
 	}
 }
 

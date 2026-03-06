@@ -54,7 +54,8 @@ func StartWeb(db *DB, port string) {
 	// HTMX partials
 	mux.HandleFunc("GET /partials/stats", func(w http.ResponseWriter, r *http.Request) {
 		stats := convertStats(db.GetTotalStats())
-		templates.StatsCards(stats).Render(r.Context(), w)
+		wq := db.GetWeeklyReviewSummary()
+		templates.StatsCards(stats, wq.ReviewsThisWeek).Render(r.Context(), w)
 	})
 
 	mux.HandleFunc("GET /partials/chapters", func(w http.ResponseWriter, r *http.Request) {
@@ -68,14 +69,9 @@ func StartWeb(db *DB, port string) {
 		templates.Heatmap(activity, stats.Streak).Render(r.Context(), w)
 	})
 
-	mux.HandleFunc("GET /partials/recent-learning-points", func(w http.ResponseWriter, r *http.Request) {
-		points, _ := db.GetRecentLearningPointChanges(10)
-		templates.RecentLearningPoints(convertLearningPoints(points)).Render(r.Context(), w)
-	})
-
-	mux.HandleFunc("GET /partials/weekly-quiz", func(w http.ResponseWriter, r *http.Request) {
-		wq := convertWeeklyQuiz(db.GetWeeklyQuizSummary())
-		templates.WeeklyQuizCard(wq).Render(r.Context(), w)
+	mux.HandleFunc("GET /partials/weekly-review", func(w http.ResponseWriter, r *http.Request) {
+		wq := convertWeeklyReview(db.GetWeeklyReviewSummary())
+		templates.WeeklyReviewCard(wq).Render(r.Context(), w)
 	})
 
 	mux.HandleFunc("GET /partials/topics", func(w http.ResponseWriter, r *http.Request) {
@@ -101,43 +97,44 @@ func StartWeb(db *DB, port string) {
 
 func convertStats(s TotalStats) templates.TotalStats {
 	return templates.TotalStats{
-		TotalTopics:         s.TotalTopics,
-		TopicsSeen:          s.TopicsSeen,
-		QuizAccuracy:        s.QuizAccuracy,
-		Streak:              s.Streak,
-		TotalQuizzes:        s.TotalQuizzes,
-		TotalLearningPoints: s.TotalLearningPoints,
+		TotalTopics:    s.TotalTopics,
+		TopicsSeen:     s.TopicsSeen,
+		ReviewAccuracy: s.ReviewAccuracy,
+		Streak:         s.Streak,
+		TotalReviews:   s.TotalReviews,
+		DuePoints:      s.DuePoints,
 	}
 }
 
 func convertTopic(t TopicWithState) templates.TopicWithState {
 	return templates.TopicWithState{
-		ID:            t.ID,
-		Name:          t.Name,
-		Chapter:       t.Chapter,
-		SectionStart:  t.SectionStart,
-		SectionEnd:    t.SectionEnd,
-		RelatedTopics: []string(t.RelatedTopics),
-		SortOrder:     t.SortOrder,
-		TopicID:       t.TopicState.TopicID,
-		LastSeen:      t.TopicState.LastSeen,
-		TimesSeen:     t.TimesSeen,
-		LastQuiz:      t.TopicState.LastQuiz,
-		QuizCorrect:   t.QuizCorrect,
-		QuizTotal:     t.QuizTotal,
-		StatusLabel:   t.StatusLabel,
-		CardState:     t.CardState,
-		Stability:     t.Stability,
-		Difficulty:    t.Difficulty,
-		Due:           t.TopicState.Due,
-		Reps:          t.Reps,
-		Lapses:        t.Lapses,
-		LastRating:    t.LastRating,
-		ElapsedDays:   t.ElapsedDays,
-		ScheduledDays: t.ScheduledDays,
-		StrengthLabel: t.StrengthLabel,
-		DuePointCount: t.DuePointCount,
-		TotalPoints:   t.TotalPoints,
+		ID:             t.ID,
+		Name:           t.Name,
+		Chapter:        t.Chapter,
+		SectionStart:   t.SectionStart,
+		SectionEnd:     t.SectionEnd,
+		RelatedTopics:  []string(t.RelatedTopics),
+		SortOrder:      t.SortOrder,
+		TopicID:        t.TopicState.TopicID,
+		LastSeen:       t.TopicState.LastSeen,
+		TimesSeen:      t.TimesSeen,
+		LastReview:     t.TopicState.LastReview,
+		ReviewCorrect:  t.ReviewCorrect,
+		ReviewTotal:    t.ReviewTotal,
+		StatusLabel:    t.StatusLabel,
+		CardState:      t.CardState,
+		Stability:      t.Stability,
+		Difficulty:     t.Difficulty,
+		Due:            t.TopicState.Due,
+		Reps:           t.Reps,
+		Lapses:         t.Lapses,
+		LastRating:     t.LastRating,
+		ElapsedDays:    t.ElapsedDays,
+		ScheduledDays:  t.ScheduledDays,
+		StrengthLabel:  t.StrengthLabel,
+		DuePointCount:  t.DuePointCount,
+		TotalPoints:    t.TotalPoints,
+		ReviewedPoints: t.ReviewedPoints,
 	}
 }
 
@@ -177,14 +174,6 @@ func convertLearningPoint(p LearningPoint) templates.LearningPoint {
 		UpdatedAt: p.UpdatedAt,
 		TopicName: p.TopicName,
 	}
-}
-
-func convertLearningPoints(points []LearningPoint) []templates.LearningPoint {
-	result := make([]templates.LearningPoint, len(points))
-	for i, p := range points {
-		result[i] = convertLearningPoint(p)
-	}
-	return result
 }
 
 func convertLearningPointWithState(p LearningPointWithState) templates.LearningPointWithState {
@@ -234,9 +223,9 @@ func convertPointReviewLogs(entries []PointReviewLogEntry) []templates.PointRevi
 	return result
 }
 
-func convertWeeklyQuiz(wq WeeklyQuizSummary) templates.WeeklyQuizSummary {
-	return templates.WeeklyQuizSummary{
-		QuizzesThisWeek: wq.QuizzesThisWeek,
+func convertWeeklyReview(wq WeeklyReviewSummary) templates.WeeklyReviewSummary {
+	return templates.WeeklyReviewSummary{
+		ReviewsThisWeek: wq.ReviewsThisWeek,
 		CorrectThisWeek: wq.CorrectThisWeek,
 		TopicsCovered:   wq.TopicsCovered,
 	}
@@ -299,24 +288,63 @@ func convertDueTopics(topics []DueTopicSummary) []templates.DueTopicSummary {
 	return result
 }
 
+func convertRecentReviewSessions(sessions []RecentReviewSession) []templates.RecentReviewSession {
+	result := make([]templates.RecentReviewSession, len(sessions))
+	for i, s := range sessions {
+		result[i] = templates.RecentReviewSession{
+			SessionID:  s.SessionID,
+			TopicID:    s.TopicID,
+			TopicName:  s.TopicName,
+			Timestamp:  s.Timestamp,
+			PointCount: s.PointCount,
+			Good:       s.Good,
+			Weak:       s.Weak,
+		}
+	}
+	return result
+}
+
+func convertReviewSession(s ReviewSession) templates.ReviewSession {
+	return templates.ReviewSession{
+		SessionID:  s.SessionID,
+		TopicID:    s.TopicID,
+		TopicName:  s.TopicName,
+		Timestamp:  s.Timestamp,
+		EntryCount: s.EntryCount,
+		Unprompted: s.Unprompted,
+		Nudged:     s.Nudged,
+		Missed:     s.Missed,
+		Good:       s.Good,
+		Weak:       s.Weak,
+		Entries:    convertPointReviewLogs(s.Entries),
+	}
+}
+
+func convertReviewSessions(sessions []ReviewSession) []templates.ReviewSession {
+	result := make([]templates.ReviewSession, len(sessions))
+	for i, s := range sessions {
+		result[i] = convertReviewSession(s)
+	}
+	return result
+}
+
 // View builders
 
 func buildDashboardSummary(db *DB) templates.DashboardSummary {
-	points, _ := db.GetRecentLearningPointChanges(10)
 	retentionPct, reviewCount := db.GetRetentionRate()
 
 	return templates.DashboardSummary{
-		Stats:          convertStats(db.GetTotalStats()),
-		Chapters:       convertChapters(db.GetChapterProgress()),
-		Activity:       convertActivity(db.GetActivityHeatmap(90)),
-		LearningPoints: convertLearningPoints(points),
-		WeeklyQuiz:     convertWeeklyQuiz(db.GetWeeklyQuizSummary()),
-		Mastery:        convertMastery(db.GetMasteryScore()),
-		Strength:       convertStrengthDist(db.GetStrengthDistribution()),
-		Forecast:       convertForecast(db.GetReviewForecast()),
-		DueTopics:      convertDueTopics(db.GetDueTopics()),
-		RetentionPct:   retentionPct,
-		ReviewCount:    reviewCount,
+		Stats:         convertStats(db.GetTotalStats()),
+		Chapters:      convertChapters(db.GetChapterProgress()),
+		Activity:      convertActivity(db.GetActivityHeatmap(90)),
+		RecentReviews: convertRecentReviewSessions(db.GetRecentReviewSessions(5)),
+		WeeklyReview:  convertWeeklyReview(db.GetWeeklyReviewSummary()),
+		Mastery:       convertMastery(db.GetMasteryScore()),
+		Strength:      convertStrengthDist(db.GetStrengthDistribution()),
+		Forecast:      convertForecast(db.GetReviewForecast()),
+		DueTopics:     convertDueTopics(db.GetDueTopics()),
+		RetentionPct:  retentionPct,
+		ReviewCount:   reviewCount,
 	}
 }
 
@@ -360,11 +388,20 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 		}
 	}
 
+	var ratingCounts [5]int
+	for _, e := range reviewLog {
+		if e.Rating >= 1 && e.Rating <= 4 {
+			ratingCounts[e.Rating]++
+		}
+	}
+
 	return &templates.TopicDetailView{
-		Topic:          convertTopic(*topic),
-		PointReviewLog: convertPointReviewLogs(reviewLog),
-		LearningPoints: convertLearningPointsWithState(points),
-		Related:        convertTopics(related),
+		Topic:             convertTopic(*topic),
+		PointReviewLog:    convertPointReviewLogs(reviewLog),
+		LearningPoints:    convertLearningPointsWithState(points),
+		Related:           convertTopics(related),
+		RatingCounts:      ratingCounts,
+		TotalPointReviews: len(reviewLog),
 	}
 }
 
@@ -373,19 +410,37 @@ func buildReviewsPageView(db *DB, r *http.Request) templates.ReviewsPageView {
 	if page < 1 {
 		page = 1
 	}
-	perPage := 20
 	topicFilter := r.URL.Query().Get("topic")
 	resultFilter := r.URL.Query().Get("result")
 	recallTypeFilter := r.URL.Query().Get("recall_type")
+	viewMode := r.URL.Query().Get("view")
 
+	allTopics, _ := db.GetAllTopicsWithState()
+
+	if viewMode == "sessions" {
+		perPage := 10
+		sessions, total, _ := db.GetReviewSessions(perPage, (page-1)*perPage, topicFilter)
+		totalPages := (total + perPage - 1) / perPage
+		if totalPages < 1 {
+			totalPages = 1
+		}
+		return templates.ReviewsPageView{
+			Page:         page,
+			TotalPages:   totalPages,
+			Total:        total,
+			TopicFilter:  topicFilter,
+			AllTopics:    convertTopics(allTopics),
+			ViewMode:     "sessions",
+			Sessions:     convertReviewSessions(sessions),
+		}
+	}
+
+	perPage := 20
 	entries, total, _ := db.GetPointReviewLog(perPage, (page-1)*perPage, topicFilter, resultFilter, recallTypeFilter)
-
 	totalPages := (total + perPage - 1) / perPage
 	if totalPages < 1 {
 		totalPages = 1
 	}
-
-	allTopics, _ := db.GetAllTopicsWithState()
 
 	return templates.ReviewsPageView{
 		Entries:          convertPointReviewLogs(entries),
