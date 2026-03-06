@@ -25,15 +25,15 @@ templ StatusBadge(status string) {
 templ StrengthBadge(strength string) {
 	switch strength {
 		case "new":
-			<span class="badge badge-unseen">New</span>
+			<span class="badge badge-unseen"><span class="badge-dot" style="background: var(--text-muted)"></span> New</span>
 		case "critical":
-			<span class="badge badge-critical">Critical</span>
+			<span class="badge badge-critical"><span class="badge-dot" style="background: var(--red)"></span> Critical</span>
 		case "weak":
-			<span class="badge badge-weak">Weak</span>
+			<span class="badge badge-weak"><span class="badge-dot" style="background: var(--orange)"></span> Weak</span>
 		case "moderate":
-			<span class="badge badge-moderate">Moderate</span>
+			<span class="badge badge-moderate"><span class="badge-dot" style="background: var(--yellow)"></span> Moderate</span>
 		case "strong":
-			<span class="badge badge-strong">Strong</span>
+			<span class="badge badge-strong"><span class="badge-dot" style="background: var(--green)"></span> Strong</span>
 	}
 }
 
@@ -110,7 +110,7 @@ templ SourceBadge(source string) {
 // LearnMore renders a collapsible "Learn More" section (WHOOP-inspired progressive disclosure).
 templ LearnMore(title, content string) {
 	<details class="learn-more">
-		<summary class="learn-more-toggle">{ title } ▾</summary>
+		<summary class="learn-more-toggle"><i data-lucide="info" style="width:13px;height:13px"></i> { title }</summary>
 		<div class="learn-more-content">
 			{ content }
 		</div>

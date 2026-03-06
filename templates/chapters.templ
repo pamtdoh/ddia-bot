@@ -12,13 +12,16 @@ templ ChaptersPage(chapters []ChapterProgress) {
 					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
 						<div>
 							<h3 style="text-transform: none; font-size: 14px; color: var(--text)">
+								<i data-lucide="book-open" class="card-icon"></i>
 								{ fmt.Sprintf("Chapter %d", ch.Chapter) }
 							</h3>
 							<div style="font-size: 13px; color: var(--text-muted)">{ ch.Name }</div>
 						</div>
 						<div style="display: flex; align-items: center; gap: 12px">
 							<span style="font-size: 14px; font-weight: 600">{ fmt.Sprintf("%d/%d", ch.Seen, ch.Total) }</span>
-							<a href={ templ.SafeURL(ChapterBookURL(ch.Chapter)) } target="_blank" class="book-link">Read Chapter</a>
+							<a href={ templ.SafeURL(ChapterBookURL(ch.Chapter)) } target="_blank" class="book-link">
+								<i data-lucide="external-link" style="width:10px;height:10px"></i> Read Chapter
+							</a>
 						</div>
 					</div>
 
@@ -50,7 +53,7 @@ templ ChaptersPage(chapters []ChapterProgress) {
 }
 
 templ ChapterBars(chapters []ChapterProgress) {
-	<h3>Chapter Progress</h3>
+	<h3><i data-lucide="bar-chart-3" class="card-icon"></i> Chapter Progress</h3>
 	<div class="chart-container" data-chart={ chapterProgressChartJSON(chapters) }>
 		<canvas></canvas>
 	</div>

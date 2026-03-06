@@ -4,8 +4,10 @@ import "fmt"
 
 templ TopicDetailPage(view TopicDetailView) {
 	@Layout(view.Topic.Name + " — DDIA Study", "topics") {
-		<div style="margin-bottom: 16px">
-			<a href="/topics" style="color: var(--text-muted); font-size: 13px">← Back to Topics</a>
+		<div class="breadcrumb">
+			<a href="/topics">Topics</a>
+			<span class="separator"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
+			<span>{ view.Topic.Name }</span>
 		</div>
 
 		<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px">
@@ -16,8 +18,8 @@ templ TopicDetailPage(view TopicDetailView) {
 
 		<!-- FSRS Stats -->
 		<div class="grid grid-4">
-			<div class="card">
-				<h3>Stability</h3>
+			<div class="card stat-card">
+				<h3><i data-lucide="shield" class="card-icon"></i> Stability</h3>
 				<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
 					switch view.Topic.StrengthLabel {
 					case "critical": return "red"
@@ -36,8 +38,8 @@ templ TopicDetailPage(view TopicDetailView) {
 				</div>
 				<div class="subtitle">weakest reviewed point</div>
 			</div>
-			<div class="card">
-				<h3>Difficulty</h3>
+			<div class="card stat-card">
+				<h3><i data-lucide="gauge" class="card-icon"></i> Difficulty</h3>
 				<div class="value">
 					if view.Topic.Difficulty > 0 {
 						{ fmt.Sprintf("%.1f", view.Topic.Difficulty) }
@@ -47,8 +49,8 @@ templ TopicDetailPage(view TopicDetailView) {
 				</div>
 				<div class="subtitle">avg difficulty across points</div>
 			</div>
-			<div class="card">
-				<h3>Points</h3>
+			<div class="card stat-card">
+				<h3><i data-lucide="list" class="card-icon"></i> Points</h3>
 				<div class="value">
 					{ fmt.Sprintf("%d", view.Topic.TotalPoints) }
 					if view.Topic.DuePointCount > 0 {
@@ -57,8 +59,8 @@ templ TopicDetailPage(view TopicDetailView) {
 				</div>
 				<div class="subtitle">learning points</div>
 			</div>
-			<div class="card">
-				<h3>Ratings</h3>
+			<div class="card stat-card">
+				<h3><i data-lucide="star" class="card-icon"></i> Ratings</h3>
 				<div style="display: flex; gap: 8px; margin-top: 8px">
 					if view.RatingCounts[4] > 0 {
 						<span style="color: var(--green); font-size: 14px">Easy: { fmt.Sprintf("%d", view.RatingCounts[4]) }</span>
@@ -80,7 +82,7 @@ templ TopicDetailPage(view TopicDetailView) {
 		<!-- Due & Chapter Info -->
 		<div class="grid grid-2" style="margin-top: 16px">
 			<div class="card">
-				<h3>Schedule</h3>
+				<h3><i data-lucide="calendar" class="card-icon"></i> Schedule</h3>
 				<div style="margin-top: 8px">
 					<p>
 						<strong>Due:</strong>
@@ -102,7 +104,7 @@ templ TopicDetailPage(view TopicDetailView) {
 			</div>
 			if view.Topic.SectionStart != "" {
 				<div class="card">
-					<h3>Book Reference</h3>
+					<h3><i data-lucide="book-open" class="card-icon"></i> Book Reference</h3>
 					<p style="margin-top: 8px">
 						<strong>Chapter:</strong> { fmt.Sprintf("%d", view.Topic.Chapter) }
 					</p>
@@ -113,7 +115,9 @@ templ TopicDetailPage(view TopicDetailView) {
 						}
 					</p>
 					<p style="margin-top: 8px">
-						<a href={ templ.SafeURL(BookURL(view.Topic.Chapter, view.Topic.SectionStart)) } target="_blank" class="book-link">Read in Book →</a>
+						<a href={ templ.SafeURL(BookURL(view.Topic.Chapter, view.Topic.SectionStart)) } target="_blank" class="book-link">
+							<i data-lucide="book-open" style="width:12px;height:12px"></i> Read in Book
+						</a>
 					</p>
 				</div>
 			}
@@ -123,7 +127,7 @@ templ TopicDetailPage(view TopicDetailView) {
 		if len(view.PointReviewLog) > 1 {
 			<div class="section" style="margin-top: 16px">
 				<div class="card">
-					<h3>Rating Trajectory</h3>
+					<h3><i data-lucide="trending-up" class="card-icon"></i> Rating Trajectory</h3>
 					<div class="chart-container" data-chart={ pointRatingChartJSON(view.PointReviewLog) }>
 						<canvas></canvas>
 					</div>
@@ -134,7 +138,7 @@ templ TopicDetailPage(view TopicDetailView) {
 		<!-- Related Topics -->
 		if len(view.Related) > 0 {
 			<div class="section" style="margin-top: 16px">
-				<h2 class="section-title">Related Topics</h2>
+				<h2 class="section-title"><i data-lucide="git-branch" style="width:18px;height:18px"></i> Related Topics</h2>
 				<div class="grid grid-3">
 					for _, rel := range view.Related {
 						<div class="card">
@@ -156,10 +160,13 @@ templ TopicDetailPage(view TopicDetailView) {
 
 		<!-- Review History -->
 		<div class="section" style="margin-top: 16px">
-			<h2 class="section-title">Review History</h2>
+			<h2 class="section-title"><i data-lucide="history" style="width:18px;height:18px"></i> Review History</h2>
 			<div class="card">
 				if len(view.PointReviewLog) == 0 {
-					<p style="color: var(--text-muted)">No reviews yet for this topic.</p>
+					<div class="empty-state">
+						<i data-lucide="inbox" style="width:32px;height:32px"></i>
+						<p>No reviews yet for this topic.</p>
+					</div>
 				} else {
 					<table>
 						<thead>
@@ -173,7 +180,10 @@ templ TopicDetailPage(view TopicDetailView) {
 						<tbody>
 							for _, e := range view.PointReviewLog {
 								<tr class="review-summary" onclick="toggleReviewDetail(this)">
-									<td style="cursor:pointer"><span class="expand-indicator">▶</span> { truncateStr(e.PointContent, 80) }</td>
+									<td style="cursor:pointer">
+										<span class="expand-indicator"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
+										{ truncateStr(e.PointContent, 80) }
+									</td>
 									<td>@RecallTypeBadge(e.RecallType)</td>
 									<td>@RatingBadge(e.Rating)</td>
 									<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ e.Timestamp }</td>
@@ -199,17 +209,25 @@ templ TopicDetailPage(view TopicDetailView) {
 
 		<!-- Learning Points -->
 		<div class="section" style="margin-top: 16px">
-			<h2 class="section-title">Learning Points</h2>
+			<h2 class="section-title"><i data-lucide="lightbulb" style="width:18px;height:18px"></i> Learning Points</h2>
 			if len(view.LearningPoints) == 0 {
 				<div class="card">
-					<p style="color: var(--text-muted)">No learning points yet. They'll be seeded during the next daily refinement.</p>
+					<div class="empty-state">
+						<i data-lucide="inbox" style="width:32px;height:32px"></i>
+						<p>No learning points yet. They'll be seeded during the next daily refinement.</p>
+					</div>
 				</div>
 			} else {
 				<div class="card">
 					<div class="filters" style="margin-bottom: 12px">
-						<input type="text" id="lp-search" placeholder="Search points..."
-							   oninput="filterLearningPoints()"
-							   style="flex: 1; padding: 6px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px" />
+						<div class="search-wrapper">
+							<i data-lucide="search" style="width:14px;height:14px"></i>
+							<input type="text" id="lp-search" placeholder="Search points..."
+								   oninput="filterLearningPoints()"
+								   style="width: 100%; padding: 6px 10px 6px 32px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 13px; outline: none; transition: border-color 0.2s, box-shadow 0.2s"
+								   onfocus="this.style.borderColor='var(--accent)';this.style.boxShadow='0 0 0 3px var(--accent-dim)'"
+								   onblur="this.style.borderColor='var(--border)';this.style.boxShadow='none'" />
+						</div>
 						<select id="lp-strength" onchange="filterLearningPoints()">
 							<option value="">All Strengths</option>
 							<option value="new">New</option>

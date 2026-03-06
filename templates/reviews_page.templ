@@ -11,6 +11,7 @@ templ ReviewsPage(view ReviewsPageView) {
 
 		<!-- Filters -->
 		<form class="filters" method="get" action="/reviews">
+			<i data-lucide="filter" style="width:16px;height:16px;color:var(--text-muted);flex-shrink:0"></i>
 			<select name="topic" onchange="this.form.submit()">
 				<option value="">All Topics</option>
 				for _, t := range view.AllTopics {
@@ -70,11 +71,15 @@ templ ReviewsPage(view ReviewsPageView) {
 		</form>
 
 		<!-- View Toggle -->
-		<div style="display: flex; gap: 8px; margin-bottom: 16px">
+		<div class="view-toggle">
 			<a href={ templ.SafeURL(reviewsToggleURL("", view)) }
-			   style={ viewToggleStyle(view.ViewMode == "") }>By Entry</a>
+			   class={ templ.KV("active", view.ViewMode == "") }>
+				<i data-lucide="list" style="width:14px;height:14px"></i> By Entry
+			</a>
 			<a href={ templ.SafeURL(reviewsToggleURL("sessions", view)) }
-			   style={ viewToggleStyle(view.ViewMode == "sessions") }>By Session</a>
+			   class={ templ.KV("active", view.ViewMode == "sessions") }>
+				<i data-lucide="folder" style="width:14px;height:14px"></i> By Session
+			</a>
 		</div>
 
 		if view.ViewMode == "sessions" {
@@ -94,7 +99,12 @@ templ ReviewsPage(view ReviewsPageView) {
 					<tbody>
 						if len(view.Sessions) == 0 {
 							<tr>
-								<td colspan="6" style="text-align: center; color: var(--text-muted)">No review sessions yet</td>
+								<td colspan="6">
+									<div class="empty-state">
+										<i data-lucide="inbox" style="width:32px;height:32px"></i>
+										No review sessions yet
+									</div>
+								</td>
 							</tr>
 						}
 						for _, s := range view.Sessions {
@@ -109,7 +119,10 @@ templ ReviewsPage(view ReviewsPageView) {
 										@QualityBadge(s.OverallQuality)
 									}
 								</td>
-								<td style="cursor:pointer"><span class="expand-indicator">▶</span> { fmt.Sprintf("%d points", s.EntryCount) }</td>
+								<td style="cursor:pointer">
+									<span class="expand-indicator"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
+									{ fmt.Sprintf("%d points", s.EntryCount) }
+								</td>
 								<td style="font-size: 12px">
 									if s.Unprompted > 0 {
 										<span style="color: var(--green)">{ fmt.Sprintf("%d unprompted", s.Unprompted) }</span>
@@ -179,13 +192,15 @@ templ ReviewsPage(view ReviewsPageView) {
 				if view.TotalPages > 1 {
 					<div class="pagination">
 						if view.Page > 1 {
-							<a href={ templ.SafeURL(reviewsSessionURL(view.Page-1, view.TopicFilter)) }>Prev</a>
+							<a href={ templ.SafeURL(reviewsSessionURL(view.Page-1, view.TopicFilter)) }>
+								<i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev
+							</a>
 						} else {
-							<span style="opacity: 0.4; cursor: default">Prev</span>
+							<span style="opacity: 0.4; cursor: default"><i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev</span>
 						}
 						for p := 1; p <= view.TotalPages; p++ {
 							if p == view.Page {
-								<span>{ fmt.Sprintf("%d", p) }</span>
+								<span class="active-page">{ fmt.Sprintf("%d", p) }</span>
 							} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
 								<a href={ templ.SafeURL(reviewsSessionURL(p, view.TopicFilter)) }>
 									{ fmt.Sprintf("%d", p) }
@@ -195,9 +210,11 @@ templ ReviewsPage(view ReviewsPageView) {
 							}
 						}
 						if view.Page < view.TotalPages {
-							<a href={ templ.SafeURL(reviewsSessionURL(view.Page+1, view.TopicFilter)) }>Next</a>
+							<a href={ templ.SafeURL(reviewsSessionURL(view.Page+1, view.TopicFilter)) }>
+								Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i>
+							</a>
 						} else {
-							<span style="opacity: 0.4; cursor: default">Next</span>
+							<span style="opacity: 0.4; cursor: default">Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
 						}
 					</div>
 				}
@@ -218,7 +235,12 @@ templ ReviewsPage(view ReviewsPageView) {
 					<tbody>
 						if len(view.Entries) == 0 {
 							<tr>
-								<td colspan="5" style="text-align: center; color: var(--text-muted)">No review entries yet</td>
+								<td colspan="5">
+									<div class="empty-state">
+										<i data-lucide="inbox" style="width:32px;height:32px"></i>
+										No review entries yet
+									</div>
+								</td>
 							</tr>
 						}
 						for _, e := range view.Entries {
@@ -228,7 +250,10 @@ templ ReviewsPage(view ReviewsPageView) {
 										{ e.TopicName }
 									</a>
 								</td>
-								<td style="cursor:pointer"><span class="expand-indicator">▶</span> { truncateStr(e.PointContent, 60) }</td>
+								<td style="cursor:pointer">
+									<span class="expand-indicator"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
+									{ truncateStr(e.PointContent, 60) }
+								</td>
 								<td>@RecallTypeBadge(e.RecallType)</td>
 								<td>@RatingBadge(e.Rating)</td>
 								<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ e.Timestamp }</td>
@@ -256,13 +281,15 @@ templ ReviewsPage(view ReviewsPageView) {
 				if view.TotalPages > 1 {
 					<div class="pagination">
 						if view.Page > 1 {
-							<a href={ templ.SafeURL(reviewsURL(view.Page-1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>Prev</a>
+							<a href={ templ.SafeURL(reviewsURL(view.Page-1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>
+								<i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev
+							</a>
 						} else {
-							<span style="opacity: 0.4; cursor: default">Prev</span>
+							<span style="opacity: 0.4; cursor: default"><i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev</span>
 						}
 						for p := 1; p <= view.TotalPages; p++ {
 							if p == view.Page {
-								<span>{ fmt.Sprintf("%d", p) }</span>
+								<span class="active-page">{ fmt.Sprintf("%d", p) }</span>
 							} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
 								<a href={ templ.SafeURL(reviewsURL(p, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>
 									{ fmt.Sprintf("%d", p) }
@@ -272,9 +299,11 @@ templ ReviewsPage(view ReviewsPageView) {
 							}
 						}
 						if view.Page < view.TotalPages {
-							<a href={ templ.SafeURL(reviewsURL(view.Page+1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>Next</a>
+							<a href={ templ.SafeURL(reviewsURL(view.Page+1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>
+								Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i>
+							</a>
 						} else {
-							<span style="opacity: 0.4; cursor: default">Next</span>
+							<span style="opacity: 0.4; cursor: default">Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
 						}
 					</div>
 				}
@@ -317,11 +346,4 @@ func reviewsToggleURL(mode string, view ReviewsPageView) string {
 		params.Set("topic", view.TopicFilter)
 	}
 	return "/reviews?" + params.Encode()
-}
-
-func viewToggleStyle(active bool) string {
-	if active {
-		return "font-weight: bold; text-decoration: none; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); background: var(--accent-dim)"
-	}
-	return "padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted)"
 }
