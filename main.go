@@ -86,8 +86,19 @@ func main() {
 	topics := LoadTopics(topicsPath)
 	SyncTopics(db, topics)
 
+	// Parse allowed chat ID for authorization
+	var allowedChatID int64
+	if acid := os.Getenv("ALLOWED_CHAT_ID"); acid != "" {
+		if parsed, err := strconv.ParseInt(acid, 10, 64); err == nil {
+			allowedChatID = parsed
+			log.Printf("chat authorization enabled for chat ID %d", allowedChatID)
+		} else {
+			log.Fatalf("invalid ALLOWED_CHAT_ID: %s", acid)
+		}
+	}
+
 	// Create bot
-	bot, err := NewBot(token, db, dbPath, helperPath, docsPath, webBaseURL)
+	bot, err := NewBot(token, db, dbPath, helperPath, docsPath, webBaseURL, allowedChatID)
 	if err != nil {
 		log.Fatalf("failed to create bot: %v", err)
 	}

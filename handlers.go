@@ -15,16 +15,17 @@ import (
 const telegramMaxLen = 4096
 
 type Bot struct {
-	api        *tgbotapi.BotAPI
-	db         *DB
-	dbPath     string
-	helperPath string
-	docsPath   string
-	webBaseURL string
-	chatID     int64
+	api           *tgbotapi.BotAPI
+	db            *DB
+	dbPath        string
+	helperPath    string
+	docsPath      string
+	webBaseURL    string
+	chatID        int64
+	allowedChatID int64
 }
 
-func NewBot(token string, db *DB, dbPath, helperPath, docsPath, webBaseURL string) (*Bot, error) {
+func NewBot(token string, db *DB, dbPath, helperPath, docsPath, webBaseURL string, allowedChatID int64) (*Bot, error) {
 	api, err := tgbotapi.NewBotAPI(token)
 	if err != nil {
 		return nil, fmt.Errorf("create bot: %w", err)
@@ -32,12 +33,13 @@ func NewBot(token string, db *DB, dbPath, helperPath, docsPath, webBaseURL strin
 	log.Printf("authorized on account %s", api.Self.UserName)
 
 	b := &Bot{
-		api:        api,
-		db:         db,
-		dbPath:     dbPath,
-		helperPath: helperPath,
-		docsPath:   docsPath,
-		webBaseURL: webBaseURL,
+		api:           api,
+		db:            db,
+		dbPath:        dbPath,
+		helperPath:    helperPath,
+		docsPath:      docsPath,
+		webBaseURL:    webBaseURL,
+		allowedChatID: allowedChatID,
 	}
 
 	// Load persisted chat ID
@@ -56,6 +58,11 @@ func (b *Bot) Start() {
 	log.Println("bot started, listening for messages...")
 	for update := range updates {
 		if update.Message == nil {
+			continue
+		}
+		// Reject messages from unauthorized chats
+		if b.allowedChatID != 0 && update.Message.Chat.ID != b.allowedChatID {
+			log.Printf("ignoring message from unauthorized chat %d", update.Message.Chat.ID)
 			continue
 		}
 		// Persist chat ID on first message

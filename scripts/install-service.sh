@@ -37,16 +37,12 @@ if [ -d "$PROJECT_DIR/docs" ]; then
     cp -r "$PROJECT_DIR/docs" "$INSTALL_DIR/docs"
 fi
 
-# Only copy .env and db if they don't already exist (preserve config/data on updates)
-if [ ! -f "$INSTALL_DIR/.env" ]; then
-    if [ -f "$PROJECT_DIR/.env" ]; then
-        echo "==> Copying .env (first install)..."
-        cp "$PROJECT_DIR/.env" "$INSTALL_DIR/.env"
-    else
-        echo "==> No .env found — copy .env.example to $INSTALL_DIR/.env and configure it"
-    fi
+# Always copy .env if it exists in the project
+if [ -f "$PROJECT_DIR/.env" ]; then
+    echo "==> Copying .env..."
+    cp "$PROJECT_DIR/.env" "$INSTALL_DIR/.env"
 else
-    echo "==> .env already exists, skipping (edit $INSTALL_DIR/.env to update config)"
+    echo "==> No .env found — copy .env.example to $INSTALL_DIR/.env and configure it"
 fi
 
 if [ ! -f "$INSTALL_DIR/ddia.db" ]; then
