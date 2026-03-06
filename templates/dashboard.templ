@@ -254,6 +254,9 @@ templ RecentReviews(sessions []RecentReviewSession) {
 					</span>
 				</div>
 				<div style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+					if s.OverallQuality != "" {
+						@QualityBadge(s.OverallQuality)
+					}
 					if s.Good > 0 {
 						<span style="color: var(--green)">{ fmt.Sprintf("%d Good", s.Good) }</span>
 					}

@@ -267,28 +267,31 @@ type DueTopicSummary struct {
 
 // RecentReviewSession represents a recent review session for dashboard display.
 type RecentReviewSession struct {
-	SessionID  string
-	TopicID    string
-	TopicName  string
-	Timestamp  string
-	PointCount int
-	Good       int // rating >= 3
-	Weak       int // rating <= 2
+	SessionID      string
+	TopicID        string
+	TopicName      string
+	Timestamp      string
+	PointCount     int
+	Good           int // rating >= 3
+	Weak           int // rating <= 2
+	OverallQuality string
 }
 
 // ReviewSession represents a full review session with entries.
 type ReviewSession struct {
-	SessionID  string
-	TopicID    string
-	TopicName  string
-	Timestamp  string
-	EntryCount int
-	Unprompted int
-	Nudged     int
-	Missed     int
-	Good       int // rating >= 3
-	Weak       int // rating <= 2
-	Entries    []PointReviewLogEntry
+	SessionID      string
+	TopicID        string
+	TopicName      string
+	Timestamp      string
+	EntryCount     int
+	Unprompted     int
+	Nudged         int
+	Missed         int
+	Good           int // rating >= 3
+	Weak           int // rating <= 2
+	OverallQuality string
+	AISummary      string
+	Entries        []PointReviewLogEntry
 }
 
 // NewFSRSParams creates FSRS parameters with sensible defaults.

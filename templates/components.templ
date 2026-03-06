@@ -53,6 +53,18 @@ templ RatingBadge(rating int) {
 	}
 }
 
+// QualityBadge renders an overall session quality badge (strong/mixed/weak).
+templ QualityBadge(quality string) {
+	switch quality {
+		case "strong":
+			<span class="badge badge-good">Strong</span>
+		case "mixed":
+			<span class="badge badge-hard">Mixed</span>
+		case "weak":
+			<span class="badge badge-again">Weak</span>
+	}
+}
+
 // RecallTypeBadge renders a recall type badge (unprompted/nudged/missed).
 templ RecallTypeBadge(recallType string) {
 	switch recallType {

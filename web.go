@@ -292,13 +292,14 @@ func convertRecentReviewSessions(sessions []RecentReviewSession) []templates.Rec
 	result := make([]templates.RecentReviewSession, len(sessions))
 	for i, s := range sessions {
 		result[i] = templates.RecentReviewSession{
-			SessionID:  s.SessionID,
-			TopicID:    s.TopicID,
-			TopicName:  s.TopicName,
-			Timestamp:  s.Timestamp,
-			PointCount: s.PointCount,
-			Good:       s.Good,
-			Weak:       s.Weak,
+			SessionID:      s.SessionID,
+			TopicID:        s.TopicID,
+			TopicName:      s.TopicName,
+			Timestamp:      s.Timestamp,
+			PointCount:     s.PointCount,
+			Good:           s.Good,
+			Weak:           s.Weak,
+			OverallQuality: s.OverallQuality,
 		}
 	}
 	return result
@@ -306,17 +307,19 @@ func convertRecentReviewSessions(sessions []RecentReviewSession) []templates.Rec
 
 func convertReviewSession(s ReviewSession) templates.ReviewSession {
 	return templates.ReviewSession{
-		SessionID:  s.SessionID,
-		TopicID:    s.TopicID,
-		TopicName:  s.TopicName,
-		Timestamp:  s.Timestamp,
-		EntryCount: s.EntryCount,
-		Unprompted: s.Unprompted,
-		Nudged:     s.Nudged,
-		Missed:     s.Missed,
-		Good:       s.Good,
-		Weak:       s.Weak,
-		Entries:    convertPointReviewLogs(s.Entries),
+		SessionID:      s.SessionID,
+		TopicID:        s.TopicID,
+		TopicName:      s.TopicName,
+		Timestamp:      s.Timestamp,
+		EntryCount:     s.EntryCount,
+		Unprompted:     s.Unprompted,
+		Nudged:         s.Nudged,
+		Missed:         s.Missed,
+		Good:           s.Good,
+		Weak:           s.Weak,
+		OverallQuality: s.OverallQuality,
+		AISummary:      s.AISummary,
+		Entries:        convertPointReviewLogs(s.Entries),
 	}
 }
 

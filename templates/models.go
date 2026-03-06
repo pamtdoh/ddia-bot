@@ -136,27 +136,30 @@ type DueTopicSummary struct {
 }
 
 type RecentReviewSession struct {
-	SessionID  string
-	TopicID    string
-	TopicName  string
-	Timestamp  string
-	PointCount int
-	Good       int
-	Weak       int
+	SessionID      string
+	TopicID        string
+	TopicName      string
+	Timestamp      string
+	PointCount     int
+	Good           int
+	Weak           int
+	OverallQuality string
 }
 
 type ReviewSession struct {
-	SessionID  string
-	TopicID    string
-	TopicName  string
-	Timestamp  string
-	EntryCount int
-	Unprompted int
-	Nudged     int
-	Missed     int
-	Good       int
-	Weak       int
-	Entries    []PointReviewLogEntry
+	SessionID      string
+	TopicID        string
+	TopicName      string
+	Timestamp      string
+	EntryCount     int
+	Unprompted     int
+	Nudged         int
+	Missed         int
+	Good           int
+	Weak           int
+	OverallQuality string
+	AISummary      string
+	Entries        []PointReviewLogEntry
 }
 
 // View models

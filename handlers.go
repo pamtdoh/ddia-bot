@@ -239,7 +239,11 @@ func (b *Bot) handleStop(chatID int64) {
 - Rating breakdown (how many Again/Hard/Good/Easy per point)
 - Recall type breakdown (unprompted/nudged/missed)
 - Stability changes for reviewed points
-- A brief encouraging note about their progress`)
+- A brief encouraging note about their progress
+
+After generating the summary, save the session record:
+1. Calculate overall_quality: "strong" if >=75% Good/Easy, "weak" if >=50% Again/Hard, "mixed" otherwise
+2. Run: save-review-session <session_id> <quality> "<your 2-3 sentence summary>"`)
 }
 
 func (b *Bot) handleStatus(chatID int64) {

@@ -84,6 +84,7 @@ templ ReviewsPage(view ReviewsPageView) {
 					<thead>
 						<tr>
 							<th>Topic</th>
+							<th>Quality</th>
 							<th>Points</th>
 							<th>Recall</th>
 							<th>Result</th>
@@ -93,7 +94,7 @@ templ ReviewsPage(view ReviewsPageView) {
 					<tbody>
 						if len(view.Sessions) == 0 {
 							<tr>
-								<td colspan="5" style="text-align: center; color: var(--text-muted)">No review sessions yet</td>
+								<td colspan="6" style="text-align: center; color: var(--text-muted)">No review sessions yet</td>
 							</tr>
 						}
 						for _, s := range view.Sessions {
@@ -102,6 +103,11 @@ templ ReviewsPage(view ReviewsPageView) {
 									<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } onclick="event.stopPropagation()">
 										{ s.TopicName }
 									</a>
+								</td>
+								<td>
+									if s.OverallQuality != "" {
+										@QualityBadge(s.OverallQuality)
+									}
 								</td>
 								<td style="cursor:pointer"><span class="expand-indicator">▶</span> { fmt.Sprintf("%d points", s.EntryCount) }</td>
 								<td style="font-size: 12px">
@@ -135,8 +141,13 @@ templ ReviewsPage(view ReviewsPageView) {
 								<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ s.Timestamp }</td>
 							</tr>
 							<tr class="review-detail" style="display:none">
-								<td colspan="5">
+								<td colspan="6">
 									<div class="review-detail-content">
+										if s.AISummary != "" {
+											<div style="margin-bottom: 12px; padding: 8px 12px; background: var(--surface); border-radius: 6px; font-size: 13px">
+												<strong>Session Summary:</strong> { s.AISummary }
+											</div>
+										}
 										<table>
 											<thead>
 												<tr>

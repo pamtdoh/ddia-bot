@@ -39,6 +39,9 @@ func NewDB(path string) (*DB, error) {
 	if err := db.migrateQuizToReview(); err != nil {
 		return nil, fmt.Errorf("quiz to review migration: %w", err)
 	}
+	if err := db.migrateAddReviewSessions(); err != nil {
+		return nil, fmt.Errorf("review sessions migration: %w", err)
+	}
 	return db, nil
 }
 
@@ -325,6 +328,18 @@ func (db *DB) migrateQuizToReview() error {
 		}
 	}
 	return nil
+}
+
+// migrateAddReviewSessions creates the review_sessions table for session-level data.
+func (db *DB) migrateAddReviewSessions() error {
+	_, err := db.conn.Exec(`
+		CREATE TABLE IF NOT EXISTS review_sessions (
+			session_id TEXT PRIMARY KEY,
+			overall_quality TEXT,
+			ai_summary TEXT,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`)
+	return err
 }
 
 // Topic CRUD
@@ -1396,14 +1411,16 @@ func truncate(s string, n int) string {
 // GetRecentReviewSessions returns the N most recent review sessions for the dashboard.
 func (db *DB) GetRecentReviewSessions(limit int) []RecentReviewSession {
 	rows, err := db.conn.Query(`
-		SELECT session_id, topic_id,
+		SELECT prl.session_id, prl.topic_id,
 			   COALESCE((SELECT name FROM topics WHERE id = prl.topic_id), prl.topic_id) as topic_name,
-			   MIN(timestamp) as ts,
+			   MIN(prl.timestamp) as ts,
 			   COUNT(*) as point_count,
-			   SUM(CASE WHEN rating >= 3 THEN 1 ELSE 0 END) as good,
-			   SUM(CASE WHEN rating <= 2 THEN 1 ELSE 0 END) as weak
+			   SUM(CASE WHEN prl.rating >= 3 THEN 1 ELSE 0 END) as good,
+			   SUM(CASE WHEN prl.rating <= 2 THEN 1 ELSE 0 END) as weak,
+			   COALESCE(rs.overall_quality, '') as overall_quality
 		FROM point_review_log prl
-		GROUP BY session_id
+		LEFT JOIN review_sessions rs ON rs.session_id = prl.session_id
+		GROUP BY prl.session_id
 		ORDER BY ts DESC
 		LIMIT ?`, limit)
 	if err != nil {
@@ -1414,7 +1431,7 @@ func (db *DB) GetRecentReviewSessions(limit int) []RecentReviewSession {
 	var results []RecentReviewSession
 	for rows.Next() {
 		var s RecentReviewSession
-		rows.Scan(&s.SessionID, &s.TopicID, &s.TopicName, &s.Timestamp, &s.PointCount, &s.Good, &s.Weak)
+		rows.Scan(&s.SessionID, &s.TopicID, &s.TopicName, &s.Timestamp, &s.PointCount, &s.Good, &s.Weak, &s.OverallQuality)
 		results = append(results, s)
 	}
 	return results
@@ -1434,33 +1451,39 @@ func (db *DB) GetReviewSessions(limit, offset int, topicFilter string) ([]Review
 	var query string
 	var args []interface{}
 	if topicFilter != "" {
-		query = `SELECT session_id, topic_id,
+		query = `SELECT prl.session_id, prl.topic_id,
 				COALESCE((SELECT name FROM topics WHERE id = prl.topic_id), prl.topic_id) as topic_name,
-				MIN(timestamp) as ts,
+				MIN(prl.timestamp) as ts,
 				COUNT(*) as entry_count,
-				SUM(CASE WHEN recall_type = 'unprompted' THEN 1 ELSE 0 END) as unprompted,
-				SUM(CASE WHEN recall_type = 'nudged' THEN 1 ELSE 0 END) as nudged,
-				SUM(CASE WHEN recall_type = 'missed' THEN 1 ELSE 0 END) as missed,
-				SUM(CASE WHEN rating >= 3 THEN 1 ELSE 0 END) as good,
-				SUM(CASE WHEN rating <= 2 THEN 1 ELSE 0 END) as weak
+				SUM(CASE WHEN prl.recall_type = 'unprompted' THEN 1 ELSE 0 END) as unprompted,
+				SUM(CASE WHEN prl.recall_type = 'nudged' THEN 1 ELSE 0 END) as nudged,
+				SUM(CASE WHEN prl.recall_type = 'missed' THEN 1 ELSE 0 END) as missed,
+				SUM(CASE WHEN prl.rating >= 3 THEN 1 ELSE 0 END) as good,
+				SUM(CASE WHEN prl.rating <= 2 THEN 1 ELSE 0 END) as weak,
+				COALESCE(rs.overall_quality, '') as overall_quality,
+				COALESCE(rs.ai_summary, '') as ai_summary
 			FROM point_review_log prl
-			WHERE topic_id = ?
-			GROUP BY session_id
+			LEFT JOIN review_sessions rs ON rs.session_id = prl.session_id
+			WHERE prl.topic_id = ?
+			GROUP BY prl.session_id
 			ORDER BY ts DESC
 			LIMIT ? OFFSET ?`
 		args = []interface{}{topicFilter, limit, offset}
 	} else {
-		query = `SELECT session_id, topic_id,
+		query = `SELECT prl.session_id, prl.topic_id,
 				COALESCE((SELECT name FROM topics WHERE id = prl.topic_id), prl.topic_id) as topic_name,
-				MIN(timestamp) as ts,
+				MIN(prl.timestamp) as ts,
 				COUNT(*) as entry_count,
-				SUM(CASE WHEN recall_type = 'unprompted' THEN 1 ELSE 0 END) as unprompted,
-				SUM(CASE WHEN recall_type = 'nudged' THEN 1 ELSE 0 END) as nudged,
-				SUM(CASE WHEN recall_type = 'missed' THEN 1 ELSE 0 END) as missed,
-				SUM(CASE WHEN rating >= 3 THEN 1 ELSE 0 END) as good,
-				SUM(CASE WHEN rating <= 2 THEN 1 ELSE 0 END) as weak
+				SUM(CASE WHEN prl.recall_type = 'unprompted' THEN 1 ELSE 0 END) as unprompted,
+				SUM(CASE WHEN prl.recall_type = 'nudged' THEN 1 ELSE 0 END) as nudged,
+				SUM(CASE WHEN prl.recall_type = 'missed' THEN 1 ELSE 0 END) as missed,
+				SUM(CASE WHEN prl.rating >= 3 THEN 1 ELSE 0 END) as good,
+				SUM(CASE WHEN prl.rating <= 2 THEN 1 ELSE 0 END) as weak,
+				COALESCE(rs.overall_quality, '') as overall_quality,
+				COALESCE(rs.ai_summary, '') as ai_summary
 			FROM point_review_log prl
-			GROUP BY session_id
+			LEFT JOIN review_sessions rs ON rs.session_id = prl.session_id
+			GROUP BY prl.session_id
 			ORDER BY ts DESC
 			LIMIT ? OFFSET ?`
 		args = []interface{}{limit, offset}
@@ -1476,7 +1499,8 @@ func (db *DB) GetReviewSessions(limit, offset int, topicFilter string) ([]Review
 	for rows.Next() {
 		var s ReviewSession
 		rows.Scan(&s.SessionID, &s.TopicID, &s.TopicName, &s.Timestamp,
-			&s.EntryCount, &s.Unprompted, &s.Nudged, &s.Missed, &s.Good, &s.Weak)
+			&s.EntryCount, &s.Unprompted, &s.Nudged, &s.Missed, &s.Good, &s.Weak,
+			&s.OverallQuality, &s.AISummary)
 		sessions = append(sessions, s)
 	}
 

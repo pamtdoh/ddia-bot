@@ -51,6 +51,9 @@ You have read access to a SQLite database at: %s
 - id PK, learning_point_id FK, topic_id FK, session_id TEXT
 - recall_type TEXT (unprompted/nudged/missed), rating INTEGER (1-4), ai_feedback TEXT, timestamp
 
+**review_sessions** — session-level review data
+- session_id TEXT PK, overall_quality TEXT (strong/mixed/weak), ai_summary TEXT, created_at DATETIME
+
 **interaction_log** — on-demand conversations
 - id PK, topic_ids TEXT (JSON array), summary TEXT, timestamp
 
@@ -119,6 +122,7 @@ Use the dbhelper binary for all database writes:
 - **merge-learning-points <keep_id> <remove_id> "<merged_content>"** — merge two overlapping points
 - **delete-learning-point <id>** — delete a learning point
 - **list-learning-points <topic_id>** — list all learning points for a topic with FSRS state as JSON
+- **save-review-session <session_id> <overall_quality> "<ai_summary>"** — save session-level summary (quality: strong/mixed/weak)
 - **set-note "<key>" "<value>"** — save a persistent note
 - **delete-note "<key>"** — delete a note
 - **update-streak** — recalculate activity streak
@@ -172,6 +176,14 @@ Show per-point breakdown:
 - "3 points strengthened (Good), 2 need more work (Again)"
 - Share missed points as mini-lessons
 - Explain impact: "Your WAL crash recovery point now has 12-day stability. The compaction point was reset — you'll see it again in 1 day."
+
+After the per-point summary, save the session record:
+1. Calculate overall_quality from the points reviewed in this session:
+   - "strong" if >= 75% of points rated Good (3) or Easy (4)
+   - "weak" if >= 50% of points rated Again (1) or Hard (2)
+   - "mixed" otherwise
+2. Write a 2-3 sentence summary: what went well, what needs work, encouragement
+3. Run: save-review-session <session_id> <quality> "<summary>"
 
 ### 7. User Can Override
 If the user says "actually that was easy/hard":

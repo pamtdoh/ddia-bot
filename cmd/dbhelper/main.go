@@ -65,6 +65,8 @@ func main() {
 		cmdSetNote(db, args)
 	case "delete-note":
 		cmdDeleteNote(db, args)
+	case "save-review-session":
+		cmdSaveReviewSession(db, args)
 	case "update-streak":
 		cmdUpdateStreak(db)
 	default:
@@ -752,6 +754,33 @@ func cmdListLearningPoints(db *sql.DB, args []string) {
 		"name":     name,
 		"count":    len(points),
 		"points":   points,
+	})
+}
+
+func cmdSaveReviewSession(db *sql.DB, args []string) {
+	if len(args) < 3 {
+		fatal("usage: save-review-session <session_id> <overall_quality> \"<ai_summary>\"")
+	}
+	sessionID := args[0]
+	quality := strings.ToLower(args[1])
+	summary := args[2]
+
+	if quality != "strong" && quality != "mixed" && quality != "weak" {
+		fatal(fmt.Sprintf("invalid quality: %s (use strong/mixed/weak)", quality))
+	}
+
+	_, err := db.Exec(`INSERT INTO review_sessions (session_id, overall_quality, ai_summary)
+		VALUES (?, ?, ?)
+		ON CONFLICT(session_id) DO UPDATE SET overall_quality = excluded.overall_quality, ai_summary = excluded.ai_summary`,
+		sessionID, quality, summary)
+	if err != nil {
+		fatal(fmt.Sprintf("failed to save review session: %v", err))
+	}
+
+	printJSON(map[string]any{
+		"ok":              true,
+		"session_id":      sessionID,
+		"overall_quality": quality,
 	})
 }
 
