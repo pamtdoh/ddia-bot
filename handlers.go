@@ -7,12 +7,15 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
 const telegramMaxLen = 4096
+const sessionTimeout = 2 * time.Hour
 
 type Bot struct {
 	api           *tgbotapi.BotAPI
@@ -23,6 +26,10 @@ type Bot struct {
 	webBaseURL    string
 	chatID        int64
 	allowedChatID int64
+
+	mu              sync.Mutex
+	claudeSessionID string
+	lastMessageTime time.Time
 }
 
 func NewBot(token string, db *DB, dbPath, helperPath, docsPath, webBaseURL string, allowedChatID int64) (*Bot, error) {
@@ -356,13 +363,75 @@ func (b *Bot) handleExport(chatID int64) {
 	}
 }
 
+// getOrResetSession returns the current Claude CLI session ID or generates a new one.
+// Must be called with b.mu held.
+func (b *Bot) getOrResetSession() (sessionID string, isNew bool) {
+	if b.claudeSessionID == "" || time.Since(b.lastMessageTime) > sessionTimeout {
+		b.claudeSessionID = uuid.New().String()
+		return b.claudeSessionID, true
+	}
+	return b.claudeSessionID, false
+}
+
+// resetClaudeSession clears the session so the next message starts fresh.
+// Must be called with b.mu held.
+func (b *Bot) resetClaudeSession() {
+	b.claudeSessionID = ""
+}
+
 func (b *Bot) handleConversation(chatID int64, text string) {
 	thinkingID := b.sendMessageReturningID(chatID, "🤔")
+
+	b.mu.Lock()
+	sessionID, isNew := b.getOrResetSession()
+	b.lastMessageTime = time.Now()
+	b.mu.Unlock()
+
+	var response string
+	var err error
+
+	if isNew {
+		log.Printf("claude session: new %s", sessionID)
+		response, err = b.invokeNewSession(text, sessionID)
+	} else {
+		log.Printf("claude session: resume %s", sessionID)
+		response, err = InvokeClaudeResume(text, sessionID)
+		if err != nil {
+			// Fallback: reset and retry with full context
+			log.Printf("claude resume failed, retrying as new session: %v", err)
+			b.mu.Lock()
+			b.resetClaudeSession()
+			sessionID, _ = b.getOrResetSession()
+			b.lastMessageTime = time.Now()
+			b.mu.Unlock()
+			log.Printf("claude session: fallback new %s", sessionID)
+			response, err = b.invokeNewSession(text, sessionID)
+		}
+	}
+
+	if err != nil {
+		log.Printf("claude error: %v", err)
+		b.mu.Lock()
+		b.resetClaudeSession()
+		b.mu.Unlock()
+		if strings.Contains(err.Error(), "auth failed") {
+			response = "Claude authentication failed. Please check your API key or run `claude login` on the server."
+		} else {
+			response = "Sorry, I encountered an error. Please try again."
+		}
+	}
 
 	if err := b.db.SaveChatMessage("user", text); err != nil {
 		log.Printf("save user message: %v", err)
 	}
+	if err := b.db.SaveChatMessage("assistant", response); err != nil {
+		log.Printf("save assistant message: %v", err)
+	}
+	b.deleteMessage(chatID, thinkingID)
+	b.sendMessage(chatID, response)
+}
 
+func (b *Bot) invokeNewSession(text string, sessionID string) (string, error) {
 	currentSession, prevSummary, err := b.db.GetSessionChat(100)
 	if err != nil {
 		log.Printf("get session chat: %v", err)
@@ -373,7 +442,7 @@ func (b *Bot) handleConversation(chatID int64, text string) {
 	}
 	notesContent := b.formatNotes()
 
-	response, err := InvokeClaudeWithDB(PromptContext{
+	return InvokeClaudeWithDB(PromptContext{
 		DBPath:             b.dbPath,
 		HelperPath:         b.helperPath,
 		DocsPath:           b.docsPath,
@@ -383,21 +452,7 @@ func (b *Bot) handleConversation(chatID int64, text string) {
 		ContextSummary:     contextSummary,
 		NotesContent:       notesContent,
 		UserMessage:        text,
-	})
-	if err != nil {
-		log.Printf("claude error: %v", err)
-		if strings.Contains(err.Error(), "auth failed") {
-			response = "Claude authentication failed. Please check your API key or run `claude login` on the server."
-		} else {
-			response = "Sorry, I encountered an error. Please try again."
-		}
-	}
-
-	if err := b.db.SaveChatMessage("assistant", response); err != nil {
-		log.Printf("save assistant message: %v", err)
-	}
-	b.deleteMessage(chatID, thinkingID)
-	b.sendMessage(chatID, response)
+	}, sessionID)
 }
 
 func (b *Bot) formatNotes() string {

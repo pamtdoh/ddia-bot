@@ -66,7 +66,7 @@ After processing all topics, output a brief Telegram summary of what changed. Fo
 
 Keep the summary concise. Format for Telegram with *bold* headers.`, strings.Join(taskParts, "\n\n"))
 
-	response, err := InvokeClaudeCron(bot.dbPath, bot.helperPath, bot.docsPath, bot.webBaseURL, cronNotesContent(bot), task)
+	response, err := InvokeClaudeDailyCron(bot.dbPath, bot.helperPath, bot.docsPath, bot.webBaseURL, cronNotesContent(bot), task)
 	if err != nil {
 		log.Printf("daily refinement failed: %v", err)
 		var names []string
@@ -141,7 +141,7 @@ Format for Telegram with *bold* headers.`,
 		stabilityContext,
 		strings.Join(topicList, "\n"))
 
-	response, err := InvokeClaudeCron(bot.dbPath, bot.helperPath, bot.docsPath, bot.webBaseURL, cronNotesContent(bot), task)
+	response, err := InvokeClaudeWeeklyCron(bot.dbPath, bot.helperPath, bot.docsPath, bot.webBaseURL, cronNotesContent(bot), task)
 	if err != nil {
 		log.Printf("weekly review initiation failed: %v", err)
 		// Rich fallback

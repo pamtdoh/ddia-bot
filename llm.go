@@ -376,7 +376,7 @@ The full DDIA book is available as a web reader at: %s/docs/ddia/#/
 	return sb.String()
 }
 
-func InvokeClaudeWithDB(ctx PromptContext) (string, error) {
+func InvokeClaudeWithDB(ctx PromptContext, sessionID string) (string, error) {
 	systemPrompt := buildSystemPrompt(ctx.DBPath, ctx.HelperPath, ctx.DocsPath, ctx.WebBaseURL, ctx.NotesContent)
 
 	var sb strings.Builder
@@ -399,17 +399,28 @@ func InvokeClaudeWithDB(ctx PromptContext) (string, error) {
 
 	sb.WriteString(fmt.Sprintf("User: %s\n\nRespond to the user's latest message. Use tools as needed.", ctx.UserMessage))
 
-	return runClaude(sb.String(), true)
+	return runClaude(sb.String(), true, "CLAUDE_REVIEW_MODEL", "CLAUDE_REVIEW_EFFORT", "--session-id", sessionID)
 }
 
-func InvokeClaudeCron(dbPath, helperPath, docsPath, webBaseURL, notesContent string, task string) (string, error) {
+func InvokeClaudeResume(userMessage string, sessionID string) (string, error) {
+	prompt := userMessage
+	return runClaude(prompt, true, "CLAUDE_REVIEW_MODEL", "CLAUDE_REVIEW_EFFORT", "--resume", sessionID)
+}
+
+func InvokeClaudeDailyCron(dbPath, helperPath, docsPath, webBaseURL, notesContent string, task string) (string, error) {
 	systemPrompt := buildSystemPrompt(dbPath, helperPath, docsPath, webBaseURL, notesContent)
 	prompt := fmt.Sprintf("%s\n\n## Task\n\n%s\n\nExecute this task. Use tools as needed. Output only the message to send to the user.", systemPrompt, task)
-	return runClaude(prompt, true)
+	return runClaude(prompt, true, "CLAUDE_DAILY_MODEL", "CLAUDE_DAILY_EFFORT")
+}
+
+func InvokeClaudeWeeklyCron(dbPath, helperPath, docsPath, webBaseURL, notesContent string, task string) (string, error) {
+	systemPrompt := buildSystemPrompt(dbPath, helperPath, docsPath, webBaseURL, notesContent)
+	prompt := fmt.Sprintf("%s\n\n## Task\n\n%s\n\nExecute this task. Use tools as needed. Output only the message to send to the user.", systemPrompt, task)
+	return runClaude(prompt, true, "CLAUDE_WEEKLY_MODEL", "CLAUDE_WEEKLY_EFFORT")
 }
 
 func InvokeClaude(prompt string) (string, error) {
-	return runClaude(prompt, false)
+	return runClaude(prompt, false, "", "")
 }
 
 func capitalizeRole(role string) string {
@@ -419,18 +430,33 @@ func capitalizeRole(role string) string {
 	return strings.ToUpper(role[:1]) + role[1:]
 }
 
-func runClaude(prompt string, withTools bool) (string, error) {
-	model := os.Getenv("CLAUDE_MODEL")
+func runClaude(prompt string, withTools bool, modelEnv, effortEnv string, sessionArgs ...string) (string, error) {
+	model := ""
+	if modelEnv != "" {
+		model = os.Getenv(modelEnv)
+	}
+	if model == "" {
+		model = os.Getenv("CLAUDE_MODEL")
+	}
 	if model == "" {
 		model = "sonnet"
+	}
+
+	effort := ""
+	if effortEnv != "" {
+		effort = os.Getenv(effortEnv)
 	}
 
 	args := []string{"-p", prompt, "--output-format", "text", "--model", model}
 	if withTools {
 		args = append(args, "--allowedTools", "Bash")
 	}
+	args = append(args, sessionArgs...)
 
 	cmd := exec.Command("claude", args...)
+	if effort != "" {
+		cmd.Env = append(os.Environ(), "CLAUDE_CODE_EFFORT_LEVEL="+effort)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {
