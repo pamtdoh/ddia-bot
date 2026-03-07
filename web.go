@@ -31,7 +31,7 @@ func StartWeb(db *DB, port string) {
 	// Topic detail
 	mux.HandleFunc("GET /topics/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		view := buildTopicDetailView(db, id)
+		view := buildTopicDetailView(db, id, r)
 		if view == nil {
 			http.NotFound(w, r)
 			return
@@ -338,7 +338,6 @@ func buildDashboardSummary(db *DB) templates.DashboardSummary {
 
 	return templates.DashboardSummary{
 		Stats:         convertStats(db.GetTotalStats()),
-		Chapters:      convertChapters(db.GetChapterProgress()),
 		Activity:      convertActivity(db.GetActivityHeatmap(90)),
 		RecentReviews: convertRecentReviewSessions(db.GetRecentReviewSessions(5)),
 		WeeklyReview:  convertWeeklyReview(db.GetWeeklyReviewSummary()),
@@ -354,13 +353,15 @@ func buildDashboardSummary(db *DB) templates.DashboardSummary {
 func buildTopicsPageView(db *DB, chapterFilter, statusFilter string) templates.TopicsPageView {
 	topics, _ := db.GetAllTopicsWithState()
 
-	var filtered []TopicWithState
+	var chapterNum int
+	if chapterFilter != "" {
+		chapterNum, _ = strconv.Atoi(chapterFilter)
+	}
+
+	filtered := make([]TopicWithState, 0, len(topics))
 	for _, t := range topics {
-		if chapterFilter != "" {
-			ch, _ := strconv.Atoi(chapterFilter)
-			if t.Chapter != ch {
-				continue
-			}
+		if chapterFilter != "" && t.Chapter != chapterNum {
+			continue
 		}
 		if statusFilter != "" && t.StatusLabel != statusFilter {
 			continue
@@ -375,7 +376,7 @@ func buildTopicsPageView(db *DB, chapterFilter, statusFilter string) templates.T
 	}
 }
 
-func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
+func buildTopicDetailView(db *DB, topicID string, r *http.Request) *templates.TopicDetailView {
 	topic, err := db.GetTopicWithState(topicID)
 	if err != nil {
 		return nil
@@ -398,6 +399,13 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 		}
 	}
 
+	viewMode := r.URL.Query().Get("review_view")
+
+	var sessions []ReviewSession
+	if viewMode == "sessions" {
+		sessions, _, _ = db.GetReviewSessions(100, 0, topicID)
+	}
+
 	return &templates.TopicDetailView{
 		Topic:             convertTopic(*topic),
 		PointReviewLog:    convertPointReviewLogs(reviewLog),
@@ -405,6 +413,8 @@ func buildTopicDetailView(db *DB, topicID string) *templates.TopicDetailView {
 		Related:           convertTopics(related),
 		RatingCounts:      ratingCounts,
 		TotalPointReviews: len(reviewLog),
+		Sessions:          convertReviewSessions(sessions),
+		ReviewViewMode:    viewMode,
 	}
 }
 

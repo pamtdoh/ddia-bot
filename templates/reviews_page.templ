@@ -7,12 +7,11 @@ import (
 
 templ ReviewsPage(view ReviewsPageView) {
 	@Layout("Reviews — DDIA Study", "reviews") {
-		<h1 class="page-title">Review Log</h1>
+		<h1 class="text-2xl font-semibold mb-6">Review Log</h1>
 
 		<!-- Filters -->
-		<form class="filters" method="get" action="/reviews">
-			<i data-lucide="filter" style="width:16px;height:16px;color:var(--text-muted);flex-shrink:0"></i>
-			<select name="topic" onchange="this.form.submit()">
+		<form class="flex flex-wrap items-center gap-2 mb-4" method="get" action="/reviews">
+			<select name="topic" onchange="this.form.submit()" class={ SelectClass }>
 				<option value="">All Topics</option>
 				for _, t := range view.AllTopics {
 					<option value={ t.ID }
@@ -23,7 +22,7 @@ templ ReviewsPage(view ReviewsPageView) {
 				}
 			</select>
 			if view.ViewMode != "sessions" {
-				<select name="result" onchange="this.form.submit()">
+				<select name="result" onchange="this.form.submit()" class={ SelectClass }>
 					<option value="">All Ratings</option>
 					<option value="again"
 						if view.ResultFilter == "again" {
@@ -46,7 +45,7 @@ templ ReviewsPage(view ReviewsPageView) {
 						}
 					>Easy (4)</option>
 				</select>
-				<select name="recall_type" onchange="this.form.submit()">
+				<select name="recall_type" onchange="this.form.submit()" class={ SelectClass }>
 					<option value="">All Recall Types</option>
 					<option value="unprompted"
 						if view.RecallTypeFilter == "unprompted" {
@@ -65,251 +64,407 @@ templ ReviewsPage(view ReviewsPageView) {
 					>Missed</option>
 				</select>
 			}
-			<span style="color: var(--text-muted); font-size: 13px; align-self: center">
+			<span class="text-muted text-[13px] self-center">
 				{ fmt.Sprintf("%d total", view.Total) }
 			</span>
 		</form>
 
 		<!-- View Toggle -->
-		<div class="view-toggle">
+		<div class="inline-flex border border-[var(--border)] rounded-lg overflow-hidden mb-4">
 			<a href={ templ.SafeURL(reviewsToggleURL("", view)) }
-			   class={ templ.KV("active", view.ViewMode == "") }>
-				<i data-lucide="list" style="width:14px;height:14px"></i> By Entry
+			   class={ "px-3.5 py-1.5 text-[13px] inline-flex items-center gap-1.5 transition-all border-r border-[var(--border)] no-underline hover:no-underline", viewToggleClass(view.ViewMode == "") }>
+				<i data-lucide="list" class="w-3.5 h-3.5"></i> By Entry
 			</a>
 			<a href={ templ.SafeURL(reviewsToggleURL("sessions", view)) }
-			   class={ templ.KV("active", view.ViewMode == "sessions") }>
-				<i data-lucide="folder" style="width:14px;height:14px"></i> By Session
+			   class={ "px-3.5 py-1.5 text-[13px] inline-flex items-center gap-1.5 transition-all no-underline hover:no-underline", viewToggleClass(view.ViewMode == "sessions") }>
+				<i data-lucide="folder" class="w-3.5 h-3.5"></i> By Session
 			</a>
 		</div>
 
 		if view.ViewMode == "sessions" {
-			<!-- Session View -->
-			<div class="card">
-				<table>
-					<thead>
-						<tr>
-							<th>Topic</th>
-							<th>Quality</th>
-							<th>Points</th>
-							<th>Recall</th>
-							<th>Result</th>
-							<th>Date</th>
-						</tr>
-					</thead>
-					<tbody>
-						if len(view.Sessions) == 0 {
-							<tr>
-								<td colspan="6">
-									<div class="empty-state">
-										<i data-lucide="inbox" style="width:32px;height:32px"></i>
-										No review sessions yet
-									</div>
-								</td>
-							</tr>
-						}
-						for _, s := range view.Sessions {
-							<tr class="review-summary" onclick="toggleReviewDetail(this)">
-								<td>
-									<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } onclick="event.stopPropagation()">
-										{ s.TopicName }
-									</a>
-								</td>
-								<td>
-									if s.OverallQuality != "" {
-										@QualityBadge(s.OverallQuality)
-									}
-								</td>
-								<td style="cursor:pointer">
-									<span class="expand-indicator"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
-									{ fmt.Sprintf("%d points", s.EntryCount) }
-								</td>
-								<td style="font-size: 12px">
-									if s.Unprompted > 0 {
-										<span style="color: var(--green)">{ fmt.Sprintf("%d unprompted", s.Unprompted) }</span>
-									}
-									if s.Nudged > 0 {
-										if s.Unprompted > 0 {
-											<span>, </span>
-										}
-										<span style="color: var(--orange)">{ fmt.Sprintf("%d nudged", s.Nudged) }</span>
-									}
-									if s.Missed > 0 {
-										if s.Unprompted > 0 || s.Nudged > 0 {
-											<span>, </span>
-										}
-										<span style="color: var(--red)">{ fmt.Sprintf("%d missed", s.Missed) }</span>
-									}
-								</td>
-								<td style="font-size: 12px">
-									if s.Good > 0 {
-										<span style="color: var(--green)">{ fmt.Sprintf("%d Good", s.Good) }</span>
-									}
-									if s.Weak > 0 {
-										if s.Good > 0 {
-											<span>, </span>
-										}
-										<span style="color: var(--red)">{ fmt.Sprintf("%d Weak", s.Weak) }</span>
-									}
-								</td>
-								<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ s.Timestamp }</td>
-							</tr>
-							<tr class="review-detail" style="display:none">
-								<td colspan="6">
-									<div class="review-detail-content">
-										if s.AISummary != "" {
-											<div style="margin-bottom: 12px; padding: 8px 12px; background: var(--surface); border-radius: 6px; font-size: 13px">
-												<strong>Session Summary:</strong> { s.AISummary }
-											</div>
-										}
-										<table>
-											<thead>
-												<tr>
-													<th>Point</th>
-													<th>Recall</th>
-													<th>Rating</th>
-													<th>Feedback</th>
-												</tr>
-											</thead>
-											<tbody>
-												for _, e := range s.Entries {
-													<tr>
-														<td style="font-size: 13px">{ truncateStr(e.PointContent, 80) }</td>
-														<td>@RecallTypeBadge(e.RecallType)</td>
-														<td>@RatingBadge(e.Rating)</td>
-														<td style="font-size: 12px; color: var(--text-muted)">{ truncateStr(e.AIFeedback, 100) }</td>
-													</tr>
-												}
-											</tbody>
-										</table>
-									</div>
-								</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-
-				<!-- Pagination -->
-				if view.TotalPages > 1 {
-					<div class="pagination">
-						if view.Page > 1 {
-							<a href={ templ.SafeURL(reviewsSessionURL(view.Page-1, view.TopicFilter)) }>
-								<i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev
-							</a>
-						} else {
-							<span style="opacity: 0.4; cursor: default"><i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev</span>
-						}
-						for p := 1; p <= view.TotalPages; p++ {
-							if p == view.Page {
-								<span class="active-page">{ fmt.Sprintf("%d", p) }</span>
-							} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
-								<a href={ templ.SafeURL(reviewsSessionURL(p, view.TopicFilter)) }>
-									{ fmt.Sprintf("%d", p) }
-								</a>
-							} else if p == 4 || p == view.TotalPages-3 {
-								<span style="border: none; color: var(--text-muted)">…</span>
-							}
-						}
-						if view.Page < view.TotalPages {
-							<a href={ templ.SafeURL(reviewsSessionURL(view.Page+1, view.TopicFilter)) }>
-								Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i>
-							</a>
-						} else {
-							<span style="opacity: 0.4; cursor: default">Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
-						}
-					</div>
-				}
-			</div>
+			@reviewSessionView(view)
 		} else {
-			<!-- Flat Entry View -->
-			<div class="card">
-				<table>
-					<thead>
-						<tr>
-							<th>Topic</th>
-							<th>Learning Point</th>
-							<th>Recall</th>
-							<th>Rating</th>
-							<th>Date</th>
-						</tr>
-					</thead>
-					<tbody>
-						if len(view.Entries) == 0 {
-							<tr>
-								<td colspan="5">
-									<div class="empty-state">
-										<i data-lucide="inbox" style="width:32px;height:32px"></i>
-										No review entries yet
-									</div>
-								</td>
-							</tr>
-						}
-						for _, e := range view.Entries {
-							<tr class="review-summary" onclick="toggleReviewDetail(this)">
-								<td>
-									<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", e.TopicID)) } onclick="event.stopPropagation()">
-										{ e.TopicName }
-									</a>
-								</td>
-								<td style="cursor:pointer">
-									<span class="expand-indicator"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
-									{ truncateStr(e.PointContent, 60) }
-								</td>
-								<td>@RecallTypeBadge(e.RecallType)</td>
-								<td>@RatingBadge(e.Rating)</td>
-								<td style="color: var(--text-muted); font-size: 13px; white-space: nowrap">{ e.Timestamp }</td>
-							</tr>
-							<tr class="review-detail" style="display:none">
-								<td colspan="5">
-									<div class="review-detail-content">
-										if e.PointContent != "" {
-											<p><strong>Point:</strong> { e.PointContent }</p>
-										}
-										if e.AIFeedback != "" {
-											<p style="margin-top: 4px"><strong>Feedback:</strong> { e.AIFeedback }</p>
-										}
-										if e.SessionID != "" {
-											<p style="margin-top: 4px; font-size: 12px; color: var(--text-muted)">Session: { e.SessionID }</p>
-										}
-									</div>
-								</td>
-							</tr>
-						}
-					</tbody>
-				</table>
-
-				<!-- Pagination -->
-				if view.TotalPages > 1 {
-					<div class="pagination">
-						if view.Page > 1 {
-							<a href={ templ.SafeURL(reviewsURL(view.Page-1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>
-								<i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev
-							</a>
-						} else {
-							<span style="opacity: 0.4; cursor: default"><i data-lucide="chevron-left" style="width:14px;height:14px"></i> Prev</span>
-						}
-						for p := 1; p <= view.TotalPages; p++ {
-							if p == view.Page {
-								<span class="active-page">{ fmt.Sprintf("%d", p) }</span>
-							} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
-								<a href={ templ.SafeURL(reviewsURL(p, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>
-									{ fmt.Sprintf("%d", p) }
-								</a>
-							} else if p == 4 || p == view.TotalPages-3 {
-								<span style="border: none; color: var(--text-muted)">…</span>
-							}
-						}
-						if view.Page < view.TotalPages {
-							<a href={ templ.SafeURL(reviewsURL(view.Page+1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) }>
-								Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i>
-							</a>
-						} else {
-							<span style="opacity: 0.4; cursor: default">Next <i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>
-						}
-					</div>
-				}
-			</div>
+			@reviewEntryView(view)
 		}
 	}
+}
+
+templ reviewEntryView(view ReviewsPageView) {
+	<!-- Desktop Table -->
+	@Card("hidden md:block") {
+		<table class="w-full table-fixed border-collapse">
+			<colgroup>
+				<col class="w-8"/>
+				<col style="width:25%"/>
+				<col style="width:35%"/>
+				<col style="width:12%"/>
+				<col style="width:12%"/>
+				<col style="width:16%"/>
+			</colgroup>
+			<thead>
+				<tr>
+					@ExpandTHSpacer()
+					@TH("Topic")
+					@TH("Learning Point")
+					@TH("Recall")
+					@TH("Rating")
+					@TH("Date")
+				</tr>
+			</thead>
+			if len(view.Entries) == 0 {
+				<tbody>
+					<tr>
+						<td colspan="6">
+							@EmptyState("inbox", "No review entries yet")
+						</td>
+					</tr>
+				</tbody>
+			}
+			for _, e := range view.Entries {
+				<tbody x-data="{ open: false }">
+					<tr @click="open = !open" class="cursor-pointer hover:bg-primary/5">
+						@ExpandTD()
+						@TD("truncate") {
+							<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", e.TopicID)) } @click.stop>
+								{ e.TopicName }
+							</a>
+						}
+						@TD("truncate") {
+							{ truncateStr(e.PointContent, 60) }
+						}
+						@TD("") {
+							@RecallTypeBadge(e.RecallType)
+						}
+						@TD("") {
+							@RatingBadge(e.Rating)
+						}
+						@TD("text-muted text-[13px] whitespace-nowrap") {
+							{ e.Timestamp }
+						}
+					</tr>
+					<tr x-show="open" x-cloak>
+						<td colspan="6" class="p-0 border-b border-[var(--border)]">
+							<div>
+								<div class="p-3 bg-surface-2 rounded-lg text-[13px] leading-relaxed whitespace-pre-wrap m-2">
+									if e.PointContent != "" {
+										<p><strong>Point:</strong> { e.PointContent }</p>
+									}
+									if e.AIFeedback != "" {
+										<p class="mt-1"><strong>Feedback:</strong> { e.AIFeedback }</p>
+									}
+									if e.SessionID != "" {
+										<p class="mt-1 text-xs text-muted">Session: { e.SessionID }</p>
+									}
+								</div>
+							</div>
+						</td>
+					</tr>
+				</tbody>
+			}
+		</table>
+
+		if view.TotalPages > 1 {
+			@entryPagination(view)
+		}
+	}
+
+	<!-- Mobile Cards -->
+	<div class="md:hidden space-y-2">
+		if len(view.Entries) == 0 {
+			@Card("") {
+				@EmptyState("inbox", "No review entries yet")
+			}
+		}
+		for _, e := range view.Entries {
+			<div x-data="{ open: false }" class="rounded-xl border border-[var(--border)] bg-surface p-3" @click="open = !open">
+				<div class="flex items-start justify-between gap-2 cursor-pointer">
+					<div class="flex-1 min-w-0">
+						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", e.TopicID)) } @click.stop class="text-sm font-medium">
+							{ e.TopicName }
+						</a>
+						<p class="text-[13px] text-muted mt-0.5 truncate">{ truncateStr(e.PointContent, 50) }</p>
+					</div>
+					<span class="inline-flex items-center justify-center w-5 h-5 rounded transition-transform duration-200 shrink-0 mt-0.5"
+					      :class="open && 'rotate-90'">
+						<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-muted"></i>
+					</span>
+				</div>
+				<div class="flex items-center gap-2 mt-2 text-xs">
+					@RecallTypeBadge(e.RecallType)
+					@RatingBadge(e.Rating)
+					<span class="text-muted ml-auto">{ e.Timestamp }</span>
+				</div>
+				<div x-show="open" x-cloak @click.stop>
+					<div class="mt-3 pt-3 border-t border-[var(--border)] text-[13px] leading-relaxed whitespace-pre-wrap">
+						if e.PointContent != "" {
+							<p><strong>Point:</strong> { e.PointContent }</p>
+						}
+						if e.AIFeedback != "" {
+							<p class="mt-1"><strong>Feedback:</strong> { e.AIFeedback }</p>
+						}
+						if e.SessionID != "" {
+							<p class="mt-1 text-xs text-muted">Session: { e.SessionID }</p>
+						}
+					</div>
+				</div>
+			</div>
+		}
+		if view.TotalPages > 1 {
+			@entryPagination(view)
+		}
+	</div>
+}
+
+templ reviewSessionView(view ReviewsPageView) {
+	<!-- Desktop Table -->
+	@Card("hidden md:block") {
+		<table class="w-full table-fixed border-collapse">
+			<colgroup>
+				<col class="w-8"/>
+				<col style="width:22%"/>
+				<col style="width:10%"/>
+				<col style="width:13%"/>
+				<col style="width:18%"/>
+				<col style="width:15%"/>
+				<col style="width:14%"/>
+			</colgroup>
+			<thead>
+				<tr>
+					@ExpandTHSpacer()
+					@TH("Topic")
+					@TH("Quality")
+					@TH("Points")
+					@TH("Recall")
+					@TH("Result")
+					@TH("Date")
+				</tr>
+			</thead>
+			if len(view.Sessions) == 0 {
+				<tbody>
+					<tr>
+						<td colspan="7">
+							@EmptyState("inbox", "No review sessions yet")
+						</td>
+					</tr>
+				</tbody>
+			}
+			for _, s := range view.Sessions {
+				<tbody x-data="{ open: false }">
+					<tr @click="open = !open" class="cursor-pointer hover:bg-primary/5">
+						@ExpandTD()
+						@TD("truncate") {
+							<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } @click.stop>
+								{ s.TopicName }
+							</a>
+						}
+						@TD("") {
+							if s.OverallQuality != "" {
+								@QualityBadge(s.OverallQuality)
+							}
+						}
+						@TD("") {
+							{ fmt.Sprintf("%d points", s.EntryCount) }
+						}
+						@TD("text-xs") {
+							if s.Unprompted > 0 {
+								<span class="text-success">{ fmt.Sprintf("%d unprompted", s.Unprompted) }</span>
+							}
+							if s.Nudged > 0 {
+								if s.Unprompted > 0 {
+									<span>, </span>
+								}
+								<span class="text-caution">{ fmt.Sprintf("%d nudged", s.Nudged) }</span>
+							}
+							if s.Missed > 0 {
+								if s.Unprompted > 0 || s.Nudged > 0 {
+									<span>, </span>
+								}
+								<span class="text-destructive">{ fmt.Sprintf("%d missed", s.Missed) }</span>
+							}
+						}
+						@TD("text-xs") {
+							if s.Good > 0 {
+								<span class="text-success">{ fmt.Sprintf("%d Good", s.Good) }</span>
+							}
+							if s.Weak > 0 {
+								if s.Good > 0 {
+									<span>, </span>
+								}
+								<span class="text-destructive">{ fmt.Sprintf("%d Weak", s.Weak) }</span>
+							}
+						}
+						@TD("text-muted text-[13px] whitespace-nowrap") {
+							{ s.Timestamp }
+						}
+					</tr>
+					<tr x-show="open" x-cloak>
+						<td colspan="7" class="p-0 border-b border-[var(--border)]">
+							@sessionDetail(s)
+						</td>
+					</tr>
+				</tbody>
+			}
+		</table>
+
+		if view.TotalPages > 1 {
+			@sessionPagination(view)
+		}
+	}
+
+	<!-- Mobile Cards -->
+	<div class="md:hidden space-y-2">
+		if len(view.Sessions) == 0 {
+			@Card("") {
+				@EmptyState("inbox", "No review sessions yet")
+			}
+		}
+		for _, s := range view.Sessions {
+			<div x-data="{ open: false }" class="rounded-xl border border-[var(--border)] bg-surface p-3" @click="open = !open">
+				<div class="flex items-start justify-between gap-2 cursor-pointer">
+					<div class="flex-1 min-w-0">
+						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } @click.stop class="text-sm font-medium">
+							{ s.TopicName }
+						</a>
+						<div class="flex items-center gap-2 mt-1 text-xs">
+							if s.OverallQuality != "" {
+								@QualityBadge(s.OverallQuality)
+							}
+							<span class="text-muted">{ fmt.Sprintf("%d points", s.EntryCount) }</span>
+						</div>
+					</div>
+					<span class="inline-flex items-center justify-center w-5 h-5 rounded transition-transform duration-200 shrink-0 mt-0.5"
+					      :class="open && 'rotate-90'">
+						<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-muted"></i>
+					</span>
+				</div>
+				<div class="flex flex-wrap items-center gap-2 mt-2 text-xs">
+					if s.Unprompted > 0 {
+						<span class="text-success">{ fmt.Sprintf("%d unprompted", s.Unprompted) }</span>
+					}
+					if s.Nudged > 0 {
+						<span class="text-caution">{ fmt.Sprintf("%d nudged", s.Nudged) }</span>
+					}
+					if s.Missed > 0 {
+						<span class="text-destructive">{ fmt.Sprintf("%d missed", s.Missed) }</span>
+					}
+					<span class="text-muted ml-auto">{ s.Timestamp }</span>
+				</div>
+				<div x-show="open" x-cloak @click.stop>
+					@sessionDetail(s)
+				</div>
+			</div>
+		}
+		if view.TotalPages > 1 {
+			@sessionPagination(view)
+		}
+	</div>
+}
+
+templ sessionDetail(s ReviewSession) {
+	<div class="p-3 space-y-3">
+		if s.AISummary != "" {
+			<div class="p-2.5 px-3 bg-primary/5 border border-primary/20 rounded-lg text-[13px] flex gap-2 items-start">
+				<i data-lucide="sparkles" class="w-3.5 h-3.5 text-primary shrink-0 mt-0.5"></i>
+				<span>{ s.AISummary }</span>
+			</div>
+		}
+		for i, e := range s.Entries {
+			<div class="p-3 bg-surface-2 rounded-lg text-[13px]">
+				<div class="flex items-start gap-2">
+					<span class="text-muted text-xs tabular-nums shrink-0 w-5 text-right mt-0.5">{ fmt.Sprintf("%d.", i+1) }</span>
+					<div class="flex-1 min-w-0">
+						<div class="flex items-start gap-2">
+							<p class="flex-1">{ e.PointContent }</p>
+							<div class="flex items-center gap-1.5 shrink-0">
+								@RecallTypeBadge(e.RecallType)
+								@RatingBadge(e.Rating)
+							</div>
+						</div>
+						if e.AIFeedback != "" {
+							<div class="mt-2 border-t border-[var(--border)] pt-2 text-xs text-muted">
+								<span class="font-medium">Feedback:</span> { e.AIFeedback }
+							</div>
+						}
+					</div>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+templ sessionPagination(view ReviewsPageView) {
+	<div class="flex items-center justify-center gap-2 mt-4">
+		if view.Page > 1 {
+			<a href={ templ.SafeURL(reviewsSessionURL(view.Page-1, view.TopicFilter)) } class={ PaginationLinkClass }>
+				<i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+			</a>
+		} else {
+			@PaginationDisabled() {
+				<i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+			}
+		}
+		for p := 1; p <= view.TotalPages; p++ {
+			if p == view.Page {
+				@PaginationActive(fmt.Sprintf("%d", p))
+			} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
+				<a href={ templ.SafeURL(reviewsSessionURL(p, view.TopicFilter)) } class={ PaginationLinkClass }>
+					{ fmt.Sprintf("%d", p) }
+				</a>
+			} else if p == 4 || p == view.TotalPages-3 {
+				@PaginationEllipsis()
+			}
+		}
+		if view.Page < view.TotalPages {
+			<a href={ templ.SafeURL(reviewsSessionURL(view.Page+1, view.TopicFilter)) } class={ PaginationLinkClass }>
+				Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+			</a>
+		} else {
+			@PaginationDisabled() {
+				Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+			}
+		}
+	</div>
+}
+
+templ entryPagination(view ReviewsPageView) {
+	<div class="flex items-center justify-center gap-2 mt-4">
+		if view.Page > 1 {
+			<a href={ templ.SafeURL(reviewsURL(view.Page-1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) } class={ PaginationLinkClass }>
+				<i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+			</a>
+		} else {
+			@PaginationDisabled() {
+				<i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> Prev
+			}
+		}
+		for p := 1; p <= view.TotalPages; p++ {
+			if p == view.Page {
+				@PaginationActive(fmt.Sprintf("%d", p))
+			} else if p <= 3 || p >= view.TotalPages-2 || (p >= view.Page-1 && p <= view.Page+1) {
+				<a href={ templ.SafeURL(reviewsURL(p, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) } class={ PaginationLinkClass }>
+					{ fmt.Sprintf("%d", p) }
+				</a>
+			} else if p == 4 || p == view.TotalPages-3 {
+				@PaginationEllipsis()
+			}
+		}
+		if view.Page < view.TotalPages {
+			<a href={ templ.SafeURL(reviewsURL(view.Page+1, view.TopicFilter, view.ResultFilter, view.RecallTypeFilter)) } class={ PaginationLinkClass }>
+				Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+			</a>
+		} else {
+			@PaginationDisabled() {
+				Next <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+			}
+		}
+	</div>
+}
+
+func viewToggleClass(active bool) string {
+	if active {
+		return "font-semibold text-primary bg-primary/10"
+	}
+	return "text-muted hover:text-foreground hover:bg-surface-2"
 }
 
 func reviewsURL(page int, topic, result, recallType string) string {

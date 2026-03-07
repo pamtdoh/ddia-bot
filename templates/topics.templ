@@ -4,13 +4,13 @@ import "fmt"
 
 templ TopicsPage(view TopicsPageView) {
 	@Layout("Topics — DDIA Study", "topics") {
-		<h1 class="page-title">Topics</h1>
+		<h1 class="text-2xl font-semibold mb-6">Topics</h1>
 
 		<!-- Filters -->
-		<div class="filters">
-			<i data-lucide="filter" style="width:16px;height:16px;color:var(--text-muted);flex-shrink:0"></i>
+		<div class="flex flex-wrap items-center gap-2 mb-4">
 			<select hx-get="/partials/topics" hx-target="#topics-table" hx-swap="innerHTML"
-					hx-include="[name='status']" name="chapter">
+					hx-include="[name='status']" name="chapter"
+					class={ SelectClass }>
 				<option value="">All Chapters</option>
 				for ch := 1; ch <= 12; ch++ {
 					<option value={ fmt.Sprintf("%d", ch) }
@@ -21,7 +21,8 @@ templ TopicsPage(view TopicsPageView) {
 				}
 			</select>
 			<select hx-get="/partials/topics" hx-target="#topics-table" hx-swap="innerHTML"
-					hx-include="[name='chapter']" name="status">
+					hx-include="[name='chapter']" name="status"
+					class={ SelectClass }>
 				<option value="">All Status</option>
 				<option value="unseen"
 					if view.StatusFilter == "unseen" {
@@ -46,76 +47,141 @@ templ TopicsPage(view TopicsPageView) {
 			</select>
 		</div>
 
-		<div class="card">
-			<div id="topics-table">
-				@TopicsTable(view.Topics)
-			</div>
+		<div id="topics-table">
+			@TopicsTable(view.Topics)
 		</div>
 	}
 }
 
 templ TopicsTable(topics []TopicWithState) {
-	<table>
+	<!-- Desktop Table -->
+	@Card("hidden md:block") {
+	<table class="w-full border-collapse">
 		<thead>
 			<tr>
-				<th>Topic</th>
-				<th>Chapter</th>
-				<th>Points</th>
-				<th>Stability</th>
-				<th>Strength</th>
-				<th>Reviewed</th>
-				<th>Due</th>
-				<th></th>
+				@TH("Topic")
+				@TH("Chapter")
+				@TH("Points")
+				@TH("Stability")
+				@TH("Strength")
+				@TH("Reviewed")
+				@TH("Due")
+				@TH("")
 			</tr>
 		</thead>
 		<tbody>
 			if len(topics) == 0 {
 				<tr>
 					<td colspan="8">
-						<div class="empty-state">
-							<i data-lucide="inbox" style="width:32px;height:32px"></i>
-							No topics match filters
-						</div>
+						@EmptyState("inbox", "No topics match filters")
 					</td>
 				</tr>
 			}
 			for _, t := range topics {
-				<tr>
-					<td>
+				<tr class="hover:bg-primary/5">
+					@TD("") {
 						<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.ID)) }>{ t.Name }</a>
-					</td>
-					<td>{ fmt.Sprintf("Ch %d", t.Chapter) }</td>
-					<td>
+					}
+					@TD("") {
+						{ fmt.Sprintf("Ch %d", t.Chapter) }
+					}
+					@TD("") {
 						{ fmt.Sprintf("%d", t.TotalPoints) }
 						if t.DuePointCount > 0 {
-							<span style="color: var(--red); font-size: 12px">({ fmt.Sprintf("%d", t.DuePointCount) } due)</span>
+							<span class="text-destructive text-xs">({ fmt.Sprintf("%d", t.DuePointCount) } due)</span>
 						}
-					</td>
-					<td>
+					}
+					@TD("") {
 						if t.Stability > 0 {
 							{ fmt.Sprintf("%.0fd", t.Stability) }
 						} else {
-							<span style="color: var(--text-muted)">—</span>
+							<span class="text-muted">—</span>
 						}
-					</td>
-					<td>@StrengthBadge(t.StrengthLabel)</td>
-					<td>{ fmt.Sprintf("%d/%d", t.ReviewedPoints, t.TotalPoints) }</td>
-					<td style="font-size: 13px; color: var(--text-muted)">
+					}
+					@TD("") {
+						@StrengthBadge(t.StrengthLabel)
+					}
+					@TD("") {
+						{ fmt.Sprintf("%d/%d", t.ReviewedPoints, t.TotalPoints) }
+					}
+					@TD("text-[13px] text-muted") {
 						if t.Due != nil {
 							{ *t.Due }
 						} else {
 							<span>—</span>
 						}
-					</td>
-					<td>
+					}
+					@TD("") {
 						if t.SectionStart != "" {
-							<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class="book-link">
-								<i data-lucide="book-open" style="width:10px;height:10px"></i> Read
+							<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class={ BookLinkClass }>
+								<i data-lucide="book-open" class="w-2.5 h-2.5"></i> Read
 							</a>
 						}
-					</td>
+					}
 				</tr>
 			}
 		</tbody>
 	</table>
+	}
+
+	<!-- Mobile Cards -->
+	<div class="md:hidden space-y-2">
+		if len(topics) == 0 {
+			@EmptyState("inbox", "No topics match filters")
+		}
+		for _, t := range topics {
+			<div x-data class="rounded-xl border border-[var(--border)] bg-surface p-3.5 cursor-pointer hover:bg-primary/5 transition-all"
+				@click={ fmt.Sprintf("window.location.href='/topics/%s'", t.ID) }>
+				<!-- Header: title + chapter -->
+				<div class="flex items-center justify-between gap-2 mb-2.5">
+					<div class="flex-1 min-w-0">
+						<div class="text-sm font-medium text-foreground truncate">{ t.Name }</div>
+						<div class="text-xs text-muted mt-0.5">Chapter { fmt.Sprintf("%d", t.Chapter) }</div>
+					</div>
+					@StrengthBadge(t.StrengthLabel)
+				</div>
+				<!-- Stats grid -->
+				<div class="grid grid-cols-3 gap-2 py-2 border-t border-[var(--border)]">
+					<div>
+						<div class="text-[11px] text-muted uppercase tracking-wide">Points</div>
+						<div class="text-sm font-semibold mt-0.5">
+							{ fmt.Sprintf("%d", t.TotalPoints) }
+							if t.DuePointCount > 0 {
+								<span class="text-destructive font-normal text-xs">({ fmt.Sprintf("%d", t.DuePointCount) } due)</span>
+							}
+						</div>
+					</div>
+					<div>
+						<div class="text-[11px] text-muted uppercase tracking-wide">Stability</div>
+						<div class="text-sm font-semibold mt-0.5">
+							if t.Stability > 0 {
+								{ fmt.Sprintf("%.0fd", t.Stability) }
+							} else {
+								<span class="text-muted font-normal">—</span>
+							}
+						</div>
+					</div>
+					<div>
+						<div class="text-[11px] text-muted uppercase tracking-wide">Reviewed</div>
+						<div class="text-sm font-semibold mt-0.5">{ fmt.Sprintf("%d/%d", t.ReviewedPoints, t.TotalPoints) }</div>
+					</div>
+				</div>
+				<!-- Footer: due date + book link -->
+				if t.Due != nil || t.SectionStart != "" {
+					<div class="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+						if t.Due != nil {
+							<span class="text-xs text-muted" style={ dueDateColor(t.Due) }>{ relativeDue(t.Due) }</span>
+						} else {
+							<span></span>
+						}
+						if t.SectionStart != "" {
+							<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" @click.stop class={ BookLinkClass }>
+								<i data-lucide="book-open" class="w-2.5 h-2.5"></i> Read
+							</a>
+						}
+					</div>
+				}
+			</div>
+		}
+	</div>
 }

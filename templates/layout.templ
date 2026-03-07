@@ -18,6 +18,30 @@ templ Layout(title, activePage string) {
 			<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 			<script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
 			<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+			<script src="https://cdn.tailwindcss.com"></script>
+			<script>
+				tailwind.config = {
+					darkMode: ['selector', '[data-theme="dark"]'],
+					corePlugins: {},
+					theme: {
+						extend: {
+							colors: {
+								background: 'var(--bg)',
+								surface: { DEFAULT: 'var(--surface)', 2: 'var(--surface-2)' },
+								foreground: 'var(--text)',
+								muted: { DEFAULT: 'var(--text-muted)', foreground: 'var(--text-muted)' },
+								primary: { DEFAULT: 'var(--accent)', dim: 'var(--accent-dim)' },
+								destructive: 'var(--red)',
+								success: 'var(--green)',
+								warning: 'var(--yellow)',
+								caution: 'var(--orange)',
+								info: 'var(--purple)',
+							},
+							borderColor: { DEFAULT: 'var(--border)' },
+						}
+					}
+				}
+			</script>
 			<style>
 				:root, [data-theme="dark"] {
 					--bg: #0d1117;
@@ -59,334 +83,31 @@ templ Layout(title, activePage string) {
 					--heatmap-4: #216e39;
 					--nav-bg: rgba(246, 248, 250, 0.85);
 				}
-				* { margin: 0; padding: 0; box-sizing: border-box; }
 				body {
 					font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
 					background: var(--bg);
 					color: var(--text);
-					line-height: 1.6;
 				}
-
-				/* Global HTMX progress indicator */
-				.htmx-progress {
-					position: fixed;
-					top: 0;
-					left: 0;
-					height: 3px;
-					background: var(--accent);
-					z-index: 9999;
-					width: 0;
-					opacity: 0;
-					transition: width 0.4s ease, opacity 0.2s;
-				}
-				.htmx-request .htmx-progress,
-				.htmx-progress.htmx-request {
-					width: 60%;
-					opacity: 1;
-				}
-
-				/* Navigation */
-				.top-nav {
-					background: var(--nav-bg);
-					backdrop-filter: blur(12px);
-					-webkit-backdrop-filter: blur(12px);
-					border-bottom: 1px solid var(--border);
-					padding: 0 24px;
-					display: flex;
-					align-items: center;
-					gap: 2px;
-					height: 52px;
-					position: sticky;
-					top: 0;
-					z-index: 100;
-				}
-				.nav-brand {
-					font-weight: 700;
-					font-size: 16px;
-					color: var(--text);
-					text-decoration: none;
-					margin-right: 20px;
-					display: flex;
-					align-items: center;
-					gap: 8px;
-				}
-				.nav-link {
-					color: var(--text-muted);
-					text-decoration: none;
-					padding: 6px 12px;
-					font-size: 14px;
-					border-radius: 20px;
-					transition: all 0.2s;
-					display: flex;
-					align-items: center;
-					gap: 6px;
-				}
-				.nav-link:hover {
-					color: var(--text);
-					background: var(--surface-2);
-					text-decoration: none;
-				}
-				.nav-link.active {
-					color: var(--accent);
-					background: var(--accent-dim);
-					font-weight: 500;
-				}
-				.nav-icon { width: 16px; height: 16px; flex-shrink: 0; }
-				.theme-toggle {
-					background: none;
-					border: 1px solid var(--border);
-					color: var(--text-muted);
-					cursor: pointer;
-					padding: 6px;
-					border-radius: 8px;
-					font-size: 16px;
-					line-height: 1;
-					transition: all 0.2s;
-					margin-left: 8px;
-					display: flex;
-					align-items: center;
-					justify-content: center;
-				}
-				.theme-toggle:hover {
-					color: var(--text);
-					border-color: var(--text-muted);
-					background: var(--surface-2);
-				}
-				@media (max-width: 768px) {
-					.nav-text { display: none; }
-					.nav-link { padding: 8px; }
-					.top-nav { padding: 0 12px; gap: 0; }
-				}
-
-				.container {
-					max-width: 1200px;
-					margin: 0 auto;
-					padding: 24px;
-				}
-				.page-title {
-					font-size: 24px;
-					font-weight: 600;
-					margin-bottom: 24px;
-				}
-
-				/* Grid */
-				.grid { display: grid; gap: 16px; }
-				.grid-2 { grid-template-columns: repeat(2, 1fr); }
-				.grid-3 { grid-template-columns: repeat(3, 1fr); }
-				.grid-4 { grid-template-columns: repeat(4, 1fr); }
-				@media (max-width: 1024px) {
-					.grid-4 { grid-template-columns: repeat(2, 1fr); }
-					.grid-3 { grid-template-columns: repeat(2, 1fr); }
-				}
-				@media (max-width: 768px) {
-					.grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
-				}
-
-				/* Cards */
-				.card {
-					background: var(--surface);
-					border: 1px solid var(--border);
-					border-radius: 12px;
-					padding: 20px;
-					box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-					transition: box-shadow 0.2s, transform 0.2s;
-				}
-				.card:hover {
-					box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-				}
-				.card h3 {
-					font-size: 12px;
-					text-transform: uppercase;
-					letter-spacing: 0.5px;
-					color: var(--text-muted);
-					margin-bottom: 8px;
-					display: flex;
-					align-items: center;
-					gap: 6px;
-				}
-				.card-icon { width: 14px; height: 14px; flex-shrink: 0; }
-				.card .value {
-					font-size: 32px;
-					font-weight: 700;
-				}
-				.card .subtitle {
-					font-size: 13px;
-					color: var(--text-muted);
-					margin-top: 4px;
-				}
-
-				/* Stat cards */
-				.stat-card {
-					border-top: 2px solid var(--border);
-				}
-
-				/* Badges */
-				.badge {
-					display: inline-flex;
-					align-items: center;
-					gap: 4px;
-					padding: 2px 8px;
-					border-radius: 12px;
-					font-size: 12px;
-					font-weight: 600;
-				}
-				.badge-dot {
-					width: 6px;
-					height: 6px;
-					border-radius: 50%;
-					display: inline-block;
-					flex-shrink: 0;
-				}
-				.badge-unseen { background: var(--border); color: var(--text-muted); }
-				.badge-learning { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
-				.badge-needs-review { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
-				.badge-solid { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
-				.badge-critical { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
-				.badge-weak { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
-				.badge-moderate { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
-				.badge-strong { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
-				.badge-again { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
-				.badge-hard { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
-				.badge-good { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
-				.badge-easy { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
-
-				/* Tables */
-				table {
-					width: 100%;
-					border-collapse: collapse;
-				}
-				th, td {
-					padding: 10px 12px;
-					text-align: left;
-					border-bottom: 1px solid var(--border);
-					font-size: 14px;
-				}
-				th {
-					color: var(--text-muted);
-					font-weight: 500;
-					font-size: 12px;
-					text-transform: uppercase;
-					letter-spacing: 0.5px;
-					position: sticky;
-					top: 52px;
-					background: var(--surface);
-					z-index: 10;
-				}
-				tr:hover { background: var(--accent-dim); }
 				a { color: var(--accent); text-decoration: none; }
 				a:hover { text-decoration: underline; }
 
-				/* Progress bars */
-				.progress-bar {
-					background: var(--border);
-					border-radius: 5px;
-					height: 10px;
-					overflow: hidden;
+				/* HTMX progress indicator */
+				.htmx-progress {
+					position: fixed; top: 0; left: 0; height: 3px;
+					background: var(--accent); z-index: 9999;
+					width: 0; opacity: 0;
+					transition: width 0.4s ease, opacity 0.2s;
 				}
-				.progress-fill {
-					height: 100%;
-					border-radius: 5px;
-					transition: width 0.6s ease;
-					background-image: linear-gradient(135deg, rgba(255,255,255,0.1) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.1) 75%, transparent 75%);
-					background-size: 20px 20px;
-				}
-
-				/* Filters & Forms */
-				.filters {
-					display: flex;
-					gap: 8px;
-					margin-bottom: 16px;
-					flex-wrap: wrap;
-					align-items: center;
-				}
-				.filter-btn {
-					padding: 6px 14px;
-					border-radius: 20px;
-					border: 1px solid var(--border);
-					background: var(--surface);
-					color: var(--text-muted);
-					cursor: pointer;
-					font-size: 13px;
-					transition: all 0.15s;
-				}
-				.filter-btn:hover, .filter-btn.active {
-					border-color: var(--accent);
-					color: var(--accent);
-					background: var(--accent-dim);
-				}
-				select {
-					padding: 6px 28px 6px 12px;
-					border-radius: 8px;
-					border: 1px solid var(--border);
-					background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center;
-					color: var(--text);
-					font-size: 13px;
-					outline: none;
-					appearance: none;
-					-webkit-appearance: none;
-					cursor: pointer;
-					transition: border-color 0.2s, box-shadow 0.2s;
-				}
-				select:focus {
-					border-color: var(--accent);
-					box-shadow: 0 0 0 3px var(--accent-dim);
-				}
-
-				/* Pagination */
-				.pagination {
-					display: flex;
-					gap: 8px;
-					justify-content: center;
-					align-items: center;
-					margin-top: 16px;
-				}
-				.pagination a, .pagination span {
-					padding: 6px 12px;
-					border-radius: 8px;
-					border: 1px solid var(--border);
-					font-size: 13px;
-					display: inline-flex;
-					align-items: center;
-					gap: 4px;
-					transition: all 0.15s;
-				}
-				.pagination a:hover {
-					background: var(--accent-dim);
-					border-color: var(--accent);
-					text-decoration: none;
-				}
-				.pagination span.active-page { background: var(--accent); color: white; border-color: var(--accent); }
-
-				/* Heatmap */
-				.heatmap {
-					display: grid;
-					grid-template-columns: repeat(13, 1fr);
-					gap: 3px;
-				}
-				.heatmap-cell {
-					width: 14px;
-					height: 14px;
-					border-radius: 2px;
-					background: var(--border);
-				}
-				.heatmap-1 { background: var(--heatmap-1); }
-				.heatmap-2 { background: var(--heatmap-2); }
-				.heatmap-3 { background: var(--heatmap-3); }
-				.heatmap-4 { background: var(--heatmap-4); }
-
-				/* Charts */
-				.chart-container {
-					position: relative;
-					width: 100%;
-					height: 250px;
-				}
+				.htmx-request .htmx-progress,
+				.htmx-progress.htmx-request { width: 60%; opacity: 1; }
 
 				/* HTMX indicators */
 				.htmx-indicator { display: none; }
 				.htmx-request .htmx-indicator { display: inline-block; }
 				.htmx-request .htmx-hide-on-request { display: none; }
+				.htmx-swapping { opacity: 0.6; transition: opacity 0.2s; }
 
-				/* Loading / skeleton shimmer */
+				/* Shimmer animation */
 				@keyframes shimmer {
 					0% { background-position: -200% 0; }
 					100% { background-position: 200% 0; }
@@ -397,251 +118,106 @@ templ Layout(title, activePage string) {
 					animation: shimmer 1.5s infinite;
 					border-radius: 6px;
 				}
-				.htmx-swapping { opacity: 0.6; transition: opacity 0.2s; }
 
-				/* Empty states */
-				.empty-state {
-					text-align: center;
-					color: var(--text-muted);
-					padding: 40px 20px;
-					font-size: 14px;
-					display: flex;
-					flex-direction: column;
-					align-items: center;
-					gap: 8px;
-				}
-				.empty-state i { color: var(--text-muted); opacity: 0.5; }
-				.section { margin-bottom: 24px; }
-				.section-title {
-					font-size: 18px;
-					font-weight: 600;
-					margin-bottom: 16px;
-					display: flex;
-					align-items: center;
-					gap: 8px;
-				}
-				.card-content {
-					font-size: 14px;
-					line-height: 1.7;
-					color: var(--text-muted);
-					white-space: pre-wrap;
-				}
+				/* Heatmap colors */
+				.heatmap-1 { background: var(--heatmap-1); }
+				.heatmap-2 { background: var(--heatmap-2); }
+				.heatmap-3 { background: var(--heatmap-3); }
+				.heatmap-4 { background: var(--heatmap-4); }
 
-				/* Review detail expand/collapse */
-				.review-detail table {
-					margin: 0;
-					font-size: 13px;
-				}
-				.review-detail table th {
-					font-size: 12px;
-				}
+				/* Badge color-mix backgrounds */
+				.badge-bg-unseen { background: var(--border); color: var(--text-muted); }
+				.badge-bg-learning { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
+				.badge-bg-needs-review { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+				.badge-bg-solid { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
+				.badge-bg-critical { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+				.badge-bg-weak { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+				.badge-bg-moderate { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
+				.badge-bg-strong { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
+				.badge-bg-again { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+				.badge-bg-hard { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+				.badge-bg-good { background: color-mix(in srgb, var(--yellow) 20%, transparent); color: var(--yellow); }
+				.badge-bg-easy { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
 
-				/* Book link */
-				.book-link {
-					font-size: 12px;
-					color: var(--accent);
-					text-decoration: none;
-					padding: 2px 8px;
-					border: 1px solid var(--accent);
-					border-radius: 12px;
-					white-space: nowrap;
-					transition: all 0.15s;
-					display: inline-flex;
-					align-items: center;
-					gap: 4px;
-				}
-				.book-link:hover {
-					background: var(--accent-dim);
-					text-decoration: none;
-				}
-
-				/* Learn More */
-				.learn-more {
-					margin-top: 12px;
-					border-top: 1px solid var(--border);
-					padding-top: 8px;
-				}
-				.learn-more-toggle {
-					font-size: 13px;
-					color: var(--accent);
-					cursor: pointer;
-					list-style: none;
-					user-select: none;
-					display: flex;
-					align-items: center;
-					gap: 4px;
-				}
-				.learn-more-toggle::-webkit-details-marker { display: none; }
-				.learn-more-toggle:hover { text-decoration: underline; }
-				.learn-more-content {
-					font-size: 13px;
-					color: var(--text-muted);
-					margin-top: 8px;
-					line-height: 1.6;
-					padding: 8px 12px;
-					background: var(--surface-2);
-					border-radius: 8px;
-				}
-
-				/* Mastery card */
-				.mastery-card {
-					margin-bottom: 0;
+				/* Mastery card gradient */
+				.mastery-gradient {
 					background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
-					position: relative;
-					overflow: hidden;
 				}
-				.mastery-card::after {
+				.mastery-gradient::after {
 					content: '';
 					position: absolute;
-					top: -50%;
-					right: -20%;
-					width: 200px;
-					height: 200px;
+					top: -50%; right: -20%;
+					width: 200px; height: 200px;
 					background: radial-gradient(circle, var(--accent-dim) 0%, transparent 70%);
 					pointer-events: none;
 				}
-				details summary {
-					cursor: pointer;
+
+				/* Progress bar stripe pattern */
+				.progress-stripe {
+					background-image: linear-gradient(135deg, rgba(255,255,255,0.1) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.1) 75%, transparent 75%);
+					background-size: 20px 20px;
 				}
 
-				/* Review detail expand/collapse */
-				.review-summary { cursor: pointer; }
-				.review-detail:hover { background: transparent; }
-				.review-detail-content {
-					padding: 12px 16px;
-					background: var(--surface-2);
-					border-radius: 8px;
-					font-size: 13px;
-					line-height: 1.6;
-					white-space: pre-wrap;
-				}
-				.expand-indicator {
-					display: inline-flex;
-					align-items: center;
-					width: 16px;
-					transition: transform 0.2s;
-				}
-				.review-summary.expanded .expand-indicator {
-					transform: rotate(90deg);
+				/* Alpine cloak */
+				[x-cloak] { display: none !important; }
+
+				/* Select dropdown arrow */
+				select {
+					background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+					background-repeat: no-repeat;
+					background-position: right 8px center;
 				}
 
-				/* Breadcrumbs */
-				.breadcrumb {
-					display: flex;
-					align-items: center;
-					gap: 6px;
-					font-size: 13px;
-					color: var(--text-muted);
-					margin-bottom: 16px;
-				}
-				.breadcrumb a { color: var(--text-muted); }
-				.breadcrumb a:hover { color: var(--accent); }
-				.breadcrumb .separator { display: flex; align-items: center; }
-
-				/* Search input wrapper */
-				.search-wrapper {
-					position: relative;
-					flex: 1;
-				}
-				.search-wrapper i {
-					position: absolute;
-					left: 10px;
-					top: 50%;
-					transform: translateY(-50%);
-					color: var(--text-muted);
-					pointer-events: none;
-				}
-				.search-wrapper input {
-					padding-left: 32px;
-				}
-
-				/* View toggle segmented control */
-				.view-toggle {
-					display: inline-flex;
-					border: 1px solid var(--border);
-					border-radius: 8px;
-					overflow: hidden;
-					margin-bottom: 16px;
-				}
-				.view-toggle a {
-					padding: 6px 14px;
-					font-size: 13px;
-					color: var(--text-muted);
-					display: inline-flex;
-					align-items: center;
-					gap: 6px;
-					transition: all 0.15s;
-					border-right: 1px solid var(--border);
-				}
-				.view-toggle a:last-child { border-right: none; }
-				.view-toggle a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
-				.view-toggle a.active {
-					font-weight: 600;
-					color: var(--accent);
-					background: var(--accent-dim);
-				}
+				/* Details summary cursor */
+				details summary { cursor: pointer; }
 
 				/* Tooltip */
-				.tooltip {
-					position: relative;
-				}
+				.tooltip { position: relative; }
 				.tooltip .tooltip-text {
-					visibility: hidden;
-					opacity: 0;
-					position: absolute;
-					bottom: 100%;
-					left: 50%;
+					visibility: hidden; opacity: 0;
+					position: absolute; bottom: 100%; left: 50%;
 					transform: translateX(-50%);
-					background: var(--surface-2);
-					border: 1px solid var(--border);
-					color: var(--text);
-					padding: 4px 8px;
-					border-radius: 6px;
-					font-size: 12px;
-					white-space: nowrap;
-					transition: opacity 0.15s;
-					z-index: 50;
-					margin-bottom: 4px;
+					background: var(--surface-2); border: 1px solid var(--border);
+					color: var(--text); padding: 4px 8px; border-radius: 6px;
+					font-size: 12px; white-space: nowrap;
+					transition: opacity 0.15s; z-index: 50; margin-bottom: 4px;
 				}
-				.tooltip:hover .tooltip-text {
-					visibility: visible;
-					opacity: 1;
-				}
+				.tooltip:hover .tooltip-text { visibility: visible; opacity: 1; }
 			</style>
 		</head>
 		<body hx-indicator=".htmx-progress-bar">
 			<div class="htmx-progress htmx-progress-bar"></div>
-			<nav class="top-nav">
-				<a href="/" class="nav-brand">
-					<i data-lucide="book-open" style="width:20px;height:20px"></i>
+			<nav class="sticky top-0 z-50 h-[52px] border-b border-[var(--border)] bg-[var(--nav-bg)] backdrop-blur-xl flex items-center gap-0.5 px-6 max-md:px-3 max-md:gap-0">
+				<a href="/" class="font-bold text-base text-foreground no-underline mr-5 flex items-center gap-2 hover:no-underline">
+					<i data-lucide="book-open" class="w-5 h-5"></i>
 					DDIA Study
 				</a>
-				<a href="/" class={ "nav-link", templ.KV("active", activePage == "dashboard") }>
-					<i data-lucide="layout-dashboard" class="nav-icon"></i>
-					<span class="nav-text">Dashboard</span>
+				<a href="/" class={ "text-sm no-underline px-3 py-1.5 rounded-[20px] transition-all flex items-center gap-1.5 max-md:p-2 hover:no-underline", navLinkClass(activePage == "dashboard") }>
+					<i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+					<span class="max-md:hidden">Dashboard</span>
 				</a>
-				<a href="/topics" class={ "nav-link", templ.KV("active", activePage == "topics") }>
-					<i data-lucide="layers" class="nav-icon"></i>
-					<span class="nav-text">Topics</span>
+				<a href="/topics" class={ "text-sm no-underline px-3 py-1.5 rounded-[20px] transition-all flex items-center gap-1.5 max-md:p-2 hover:no-underline", navLinkClass(activePage == "topics") }>
+					<i data-lucide="layers" class="w-4 h-4 shrink-0"></i>
+					<span class="max-md:hidden">Topics</span>
 				</a>
-				<a href="/chapters" class={ "nav-link", templ.KV("active", activePage == "chapters") }>
-					<i data-lucide="book-open" class="nav-icon"></i>
-					<span class="nav-text">Chapters</span>
+				<a href="/chapters" class={ "text-sm no-underline px-3 py-1.5 rounded-[20px] transition-all flex items-center gap-1.5 max-md:p-2 hover:no-underline", navLinkClass(activePage == "chapters") }>
+					<i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
+					<span class="max-md:hidden">Chapters</span>
 				</a>
-				<a href="/reviews" class={ "nav-link", templ.KV("active", activePage == "reviews") }>
-					<i data-lucide="history" class="nav-icon"></i>
-					<span class="nav-text">Reviews</span>
+				<a href="/reviews" class={ "text-sm no-underline px-3 py-1.5 rounded-[20px] transition-all flex items-center gap-1.5 max-md:p-2 hover:no-underline", navLinkClass(activePage == "reviews") }>
+					<i data-lucide="history" class="w-4 h-4 shrink-0"></i>
+					<span class="max-md:hidden">Reviews</span>
 				</a>
-				<a href="/docs/ddia/#/" target="_blank" class="nav-link" style="margin-left: auto">
-					<i data-lucide="external-link" class="nav-icon"></i>
-					<span class="nav-text">Book</span>
+				<a href="/docs/ddia/#/" target="_blank" class="text-sm text-muted no-underline px-3 py-1.5 rounded-[20px] transition-all flex items-center gap-1.5 ml-auto hover:text-foreground hover:bg-surface-2 hover:no-underline">
+					<i data-lucide="external-link" class="w-4 h-4 shrink-0"></i>
+					<span class="max-md:hidden">Book</span>
 				</a>
-				<button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
-					<i id="theme-icon-sun" data-lucide="sun" style="width:16px;height:16px"></i>
-					<i id="theme-icon-moon" data-lucide="moon" style="width:16px;height:16px"></i>
+				<button class="bg-transparent border border-[var(--border)] text-muted cursor-pointer p-1.5 rounded-lg text-base leading-none transition-all ml-2 flex items-center justify-center hover:text-foreground hover:border-muted hover:bg-surface-2" onclick="toggleTheme()" aria-label="Toggle theme">
+					<i id="theme-icon-sun" data-lucide="sun" class="w-4 h-4"></i>
+					<i id="theme-icon-moon" data-lucide="moon" class="w-4 h-4"></i>
 				</button>
 			</nav>
-			<div class="container">
+			<div class="max-w-[1200px] mx-auto p-6">
 				{ children... }
 			</div>
 			<script>
@@ -748,14 +324,6 @@ templ Layout(title, activePage string) {
 					if (counter) counter.textContent = visible + '/' + items.length + ' points';
 				}
 
-				function toggleReviewDetail(summaryRow) {
-					var detailRow = summaryRow.nextElementSibling;
-					if (!detailRow || !detailRow.classList.contains('review-detail')) return;
-					var visible = detailRow.style.display !== 'none';
-					detailRow.style.display = visible ? 'none' : 'table-row';
-					summaryRow.classList.toggle('expanded', !visible);
-				}
-
 				// Initialize
 				if (typeof lucide !== 'undefined') lucide.createIcons();
 				updateThemeIcon();
@@ -768,4 +336,11 @@ templ Layout(title, activePage string) {
 			</script>
 		</body>
 	</html>
+}
+
+func navLinkClass(active bool) string {
+	if active {
+		return "text-primary bg-primary/10 font-medium"
+	}
+	return "text-muted hover:text-foreground hover:bg-surface-2"
 }

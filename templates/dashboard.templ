@@ -4,39 +4,39 @@ import "fmt"
 
 templ Dashboard(summary DashboardSummary) {
 	@Layout("DDIA Study Dashboard", "dashboard") {
-		<h1 class="page-title">Dashboard</h1>
+		<h1 class="text-2xl font-semibold mb-6">Dashboard</h1>
 		@LearnMore("How does this work?", "This system uses FSRS (Free Spaced Repetition Scheduler) to schedule reviews of individual learning points extracted from DDIA. Each point has its own stability (how many days before you forget) and difficulty rating. When you do a /review on Telegram, only due points are tested — strong points are skipped, so sessions get shorter as you learn. Your recall is classified as Unprompted (remembered without help), Nudged (needed a hint), or Missed (couldn't recall), which maps to FSRS ratings: Easy (4), Good (3), Hard (2), Again (1). Points you miss get scheduled sooner; points you nail get pushed further out.")
 
 		<!-- Mastery Score -->
-		<div class="card mastery-card" style={ fmt.Sprintf("border-left: 4px solid var(--%s)", summary.Mastery.ColorClass) }>
-			<div style="display: flex; justify-content: space-between; align-items: center">
+		<div class={ "rounded-xl border border-[var(--border)] p-5 shadow-sm relative overflow-hidden mastery-gradient", fmt.Sprintf("border-l-4 border-l-[var(--%s)]", summary.Mastery.ColorClass) }>
+			<div class="flex justify-between items-center">
 				<div>
-					<h3><i data-lucide="award" class="card-icon"></i> DDIA Mastery Score</h3>
-					<div class="value" style={ fmt.Sprintf("color: var(--%s)", summary.Mastery.ColorClass) }
+					@CardTitle("award", "DDIA Mastery Score")
+					<div class="text-[32px] font-bold" style={ fmt.Sprintf("color: var(--%s)", summary.Mastery.ColorClass) }
 						 x-data={ fmt.Sprintf("{ val: 0, target: %d }", int(summary.Mastery.Overall)) }
 						 x-init="let f = () => { if(val < target) { val += Math.ceil((target - val) / 10); setTimeout(f, 30) } else { val = target } }; f()"
 						 x-text="val + ''"
 					>
 						{ fmt.Sprintf("%.0f", summary.Mastery.Overall) }
 					</div>
-					<span style="font-size: 16px; color: var(--text-muted)">/100</span>
+					<span class="text-base text-muted">/100</span>
 				</div>
-				<div style="display: flex; gap: 16px; text-align: center">
+				<div class="flex gap-4 text-center">
 					<div>
-						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Coverage) }</div>
-						<div style="font-size: 12px; color: var(--text-muted)">Coverage</div>
+						<div class="text-lg font-semibold">{ fmt.Sprintf("%.0f%%", summary.Mastery.Coverage) }</div>
+						<div class="text-xs text-muted">Coverage</div>
 					</div>
 					<div>
-						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Strength) }</div>
-						<div style="font-size: 12px; color: var(--text-muted)">Strength</div>
+						<div class="text-lg font-semibold">{ fmt.Sprintf("%.0f%%", summary.Mastery.Strength) }</div>
+						<div class="text-xs text-muted">Strength</div>
 					</div>
 					<div>
-						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Retention) }</div>
-						<div style="font-size: 12px; color: var(--text-muted)">Retention</div>
+						<div class="text-lg font-semibold">{ fmt.Sprintf("%.0f%%", summary.Mastery.Retention) }</div>
+						<div class="text-xs text-muted">Retention</div>
 					</div>
 					<div>
-						<div style="font-size: 18px; font-weight: 600">{ fmt.Sprintf("%.0f%%", summary.Mastery.Recency) }</div>
-						<div style="font-size: 12px; color: var(--text-muted)">Recency</div>
+						<div class="text-lg font-semibold">{ fmt.Sprintf("%.0f%%", summary.Mastery.Recency) }</div>
+						<div class="text-xs text-muted">Recency</div>
 					</div>
 				</div>
 			</div>
@@ -44,200 +44,173 @@ templ Dashboard(summary DashboardSummary) {
 		</div>
 
 		<!-- Stats Cards -->
-		<div id="stats" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="innerHTML" style="margin-top: 16px">
+		<div id="stats" hx-get="/partials/stats" hx-trigger="every 60s" hx-swap="innerHTML" class="mt-4">
 			@StatsCards(summary.Stats, summary.WeeklyReview.ReviewsThisWeek)
 		</div>
 
 		<!-- Strength Distribution + Retention -->
-		<div class="grid grid-2" style="margin-top: 16px">
-			<div class="card">
-				<h3><i data-lucide="bar-chart-3" class="card-icon"></i> Strength Distribution</h3>
-				<div class="chart-container" data-chart={ strengthChartJSON(summary.Strength) }>
-					<canvas></canvas>
-				</div>
-				<div style="display: flex; justify-content: center; gap: 16px; margin-top: 12px; font-size: 13px">
-					<span><span style="color: var(--red)">●</span> Critical { fmt.Sprintf("%d", summary.Strength.Critical) }</span>
-					<span><span style="color: var(--orange)">●</span> Weak { fmt.Sprintf("%d", summary.Strength.Weak) }</span>
-					<span><span style="color: var(--yellow)">●</span> Moderate { fmt.Sprintf("%d", summary.Strength.Moderate) }</span>
-					<span><span style="color: var(--green)">●</span> Strong { fmt.Sprintf("%d", summary.Strength.Strong) }</span>
-					<span><span style="color: var(--text-muted)">●</span> New { fmt.Sprintf("%d", summary.Strength.New) }</span>
+		<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+			@Card("") {
+				@CardTitle("bar-chart-3", "Strength Distribution")
+				@ChartContainer(strengthChartJSON(summary.Strength))
+				<div class="flex justify-center gap-4 mt-3 text-[13px]">
+					<span><span class="text-destructive">●</span> Critical { fmt.Sprintf("%d", summary.Strength.Critical) }</span>
+					<span><span class="text-caution">●</span> Weak { fmt.Sprintf("%d", summary.Strength.Weak) }</span>
+					<span><span class="text-warning">●</span> Moderate { fmt.Sprintf("%d", summary.Strength.Moderate) }</span>
+					<span><span class="text-success">●</span> Strong { fmt.Sprintf("%d", summary.Strength.Strong) }</span>
+					<span><span class="text-muted">●</span> New { fmt.Sprintf("%d", summary.Strength.New) }</span>
 				</div>
 				@LearnMore("What is strength?", "Strength is based on FSRS stability of individual learning points — how many days your memory lasts before recall drops below 90%. Critical (<3d) means you'll likely forget soon. Weak (3-14d) needs regular review. Moderate (14-60d) is building well. Strong (60d+) is well-learned.")
-			</div>
-			<div class="card">
-				<h3><i data-lucide="percent" class="card-icon"></i> Retention Rate</h3>
+			}
+			@Card("") {
+				@CardTitle("percent", "Retention Rate")
 				if summary.ReviewCount > 0 {
-					<div style="text-align: center; padding: 20px 0">
-						<div style={ fmt.Sprintf("font-size: 48px; font-weight: 700; color: var(--%s)", func() string {
-							if summary.RetentionPct >= 85 { return "green" }
-							if summary.RetentionPct >= 70 { return "yellow" }
-							return "red"
-						}()) }>{ fmt.Sprintf("%.0f%%", summary.RetentionPct) }</div>
-						<div style="font-size: 13px; color: var(--text-muted); margin-top: 4px">
+					<div class="text-center py-5">
+						<div class="text-5xl font-bold" style={ fmt.Sprintf("color: var(--%s)", thresholdColor(summary.RetentionPct, 85, 70)) }>{ fmt.Sprintf("%.0f%%", summary.RetentionPct) }</div>
+						<div class="text-[13px] text-muted mt-1">
 							30-day success rate ({ fmt.Sprintf("%d", summary.ReviewCount) } reviews)
 						</div>
-						<div style="margin-top: 12px">
-							@ProgressBar(summary.RetentionPct, func() string {
-								if summary.RetentionPct >= 85 { return "green" }
-								if summary.RetentionPct >= 70 { return "yellow" }
-								return "red"
-							}())
+						<div class="mt-3">
+							@ProgressBar(summary.RetentionPct, thresholdColor(summary.RetentionPct, 85, 70))
 						</div>
-						<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px">Target: 90%</div>
+						<div class="text-xs text-muted mt-1">Target: 90%</div>
 					</div>
 				} else {
-					<div class="empty-state" style="margin-top: 12px">
-						<i data-lucide="inbox" style="width:32px;height:32px"></i>
-						No reviews in the last 30 days
-					</div>
+					@EmptyState("inbox", "No reviews in the last 30 days")
 				}
 				@LearnMore("What is retention?", "Retention is your 30-day review success rate (Good or Easy ratings). FSRS targets 90% recall — if retention drops below this, learning points will be scheduled more frequently. Higher retention means your reviews are well-timed.")
-			</div>
+			}
 		</div>
 
 		<!-- Due Today + Review Forecast -->
-		<div class="grid grid-2" style="margin-top: 16px">
-			<div class="card">
-				<h3><i data-lucide="clock" class="card-icon"></i> Due Today</h3>
+		<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+			@Card("") {
+				@CardTitle("clock", "Due Today")
 				if len(summary.DueTopics) == 0 {
-					<div class="empty-state" style="margin-top: 12px">
-						<i data-lucide="check-circle" style="width:32px;height:32px"></i>
-						No topics due right now. Great job!
-					</div>
+					@EmptyState("check-circle", "No topics due right now. Great job!")
 				} else {
-					<div style="margin-top: 8px">
+					<div class="mt-2">
 						for i, t := range summary.DueTopics {
 							if i < 8 {
-								<div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border)">
+								<div class="flex justify-between items-center py-1.5 border-b border-[var(--border)]">
 									<div>
-										<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.TopicID)) } style="font-size: 13px">
+										<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", t.TopicID)) } class="text-[13px]">
 											{ t.TopicName }
 										</a>
-										<span style="font-size: 12px; color: var(--text-muted); margin-left: 4px">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
+										<span class="text-xs text-muted ml-1">Ch{ fmt.Sprintf("%d", t.Chapter) }</span>
 										if t.DuePointCount > 0 {
-											<span style="font-size: 12px; color: var(--red); margin-left: 4px">({ fmt.Sprintf("%d", t.DuePointCount) } pts)</span>
+											<span class="text-xs text-destructive ml-1">({ fmt.Sprintf("%d", t.DuePointCount) } pts)</span>
 										}
-										<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class="book-link" style="margin-left: 4px">
-											<i data-lucide="book-open" style="width:10px;height:10px"></i> Book
+										<a href={ templ.SafeURL(BookURL(t.Chapter, t.SectionStart)) } target="_blank" class={ BookLinkClass, "ml-1" }>
+											<i data-lucide="book-open" class="w-2.5 h-2.5"></i> Book
 										</a>
 									</div>
-									<div style="display: flex; align-items: center; gap: 8px">
-										<span style="font-size: 12px; color: var(--text-muted)">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
+									<div class="flex items-center gap-2">
+										<span class="text-xs text-muted">{ fmt.Sprintf("%.0fd", t.Stability) }</span>
 										@StrengthBadge(t.StrengthLabel)
 									</div>
 								</div>
 							}
 						}
 						if len(summary.DueTopics) > 8 {
-							<div style="text-align: center; padding: 8px; color: var(--text-muted); font-size: 13px">
+							<div class="text-center py-2 text-muted text-[13px]">
 								...and { fmt.Sprintf("%d", len(summary.DueTopics)-8) } more
 							</div>
 						}
 					</div>
 				}
-			</div>
-			<div class="card">
-				<h3><i data-lucide="calendar" class="card-icon"></i> Review Forecast (30 days)</h3>
+			}
+			@Card("") {
+				@CardTitle("calendar", "Review Forecast (30 days)")
 				if len(summary.Forecast) > 0 {
-					<div class="chart-container" data-chart={ forecastChartJSON(summary.Forecast) }>
-						<canvas></canvas>
-					</div>
+					@ChartContainer(forecastChartJSON(summary.Forecast))
 				} else {
-					<div class="empty-state" style="margin-top: 12px">
-						<i data-lucide="inbox" style="width:32px;height:32px"></i>
-						No forecast data yet
-					</div>
+					@EmptyState("inbox", "No forecast data yet")
 				}
 				@LearnMore("What is the forecast?", "The review forecast predicts how many learning points will be due each day over the next 30 days. Plan your study time around spike days. Green (1-10), Yellow (11-20), Red (21+) points per day.")
-			</div>
+			}
 		</div>
 
 		<!-- Activity Heatmap -->
-		<div class="section" style="margin-top: 16px">
-			<div class="card" id="heatmap-section" hx-get="/partials/heatmap" hx-trigger="every 60s" hx-swap="innerHTML">
-				@Heatmap(summary.Activity, summary.Stats.Streak)
-			</div>
+		<div class="mt-4">
+			@Card("") {
+				<div id="heatmap-section" hx-get="/partials/heatmap" hx-trigger="every 60s" hx-swap="innerHTML">
+					@Heatmap(summary.Activity, summary.Stats.Streak)
+				</div>
+			}
 		</div>
 
 		<!-- Weekly Reviews + Recent Reviews -->
-		<div class="grid grid-2" style="margin-top: 16px">
-			<div class="card" id="weekly-review" hx-get="/partials/weekly-review" hx-trigger="every 60s" hx-swap="innerHTML">
-				@WeeklyReviewCard(summary.WeeklyReview)
+		<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+			<div id="weekly-review" hx-get="/partials/weekly-review" hx-trigger="every 60s" hx-swap="innerHTML">
+				@Card("") {
+					@WeeklyReviewCard(summary.WeeklyReview)
+				}
 			</div>
-			<div class="card">
+			@Card("") {
 				@RecentReviews(summary.RecentReviews)
-			</div>
+			}
 		</div>
 	}
 }
 
 templ StatsCards(stats TotalStats, weeklyReviews int) {
-	<div class="grid grid-4">
-		<div class="card stat-card">
-			<h3><i data-lucide="alert-circle" class="card-icon"></i> Due Points</h3>
-			<div class="value" style={ func() string {
-				if stats.DuePoints > 0 { return "color: var(--red)" }
-				return "color: var(--green)"
-			}() }
+	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+		@StatCard("border-t-[var(--border)]") {
+			@CardTitle("alert-circle", "Due Points")
+			<div class="text-[32px] font-bold" style={ duePointsStyle(stats.DuePoints) }
 				x-data={ fmt.Sprintf("{ val: 0, target: %d }", stats.DuePoints) }
 				x-init="let f = () => { if(val < target) { val += Math.ceil((target - val) / 8); setTimeout(f, 30) } else { val = target } }; f()"
 				x-text="val"
 			>{ fmt.Sprintf("%d", stats.DuePoints) }</div>
-			<div class="subtitle">points due now</div>
-		</div>
-		<div class="card stat-card">
-			<h3><i data-lucide="target" class="card-icon"></i> Review Accuracy</h3>
-			<div class="value" style={ fmt.Sprintf("color: var(--%s)", func() string {
-				if stats.ReviewAccuracy >= 0.8 { return "green" }
-				if stats.ReviewAccuracy >= 0.5 { return "yellow" }
-				return "red"
-			}()) }
+			<div class="text-[13px] text-muted mt-1">points due now</div>
+		}
+		@StatCard("border-t-[var(--border)]") {
+			@CardTitle("target", "Review Accuracy")
+			<div class="text-[32px] font-bold" style={ fmt.Sprintf("color: var(--%s)", thresholdColor(stats.ReviewAccuracy * 100, 80, 50)) }
 				x-data={ fmt.Sprintf("{ val: 0, target: %d }", int(stats.ReviewAccuracy * 100)) }
 				x-init="let f = () => { if(val < target) { val += Math.ceil((target - val) / 8); setTimeout(f, 30) } else { val = target } }; f()"
 				x-text="val + '%'"
 			>{ fmt.Sprintf("%.0f%%", stats.ReviewAccuracy * 100) }</div>
-			<div class="subtitle">{ fmt.Sprintf("%d reviews", stats.TotalReviews) }</div>
-		</div>
-		<div class="card stat-card">
-			<h3><i data-lucide="flame" class="card-icon"></i> Study Streak</h3>
-			<div class="value" style="color: var(--orange)"
+			<div class="text-[13px] text-muted mt-1">{ fmt.Sprintf("%d reviews", stats.TotalReviews) }</div>
+		}
+		@StatCard("border-t-[var(--border)]") {
+			@CardTitle("flame", "Study Streak")
+			<div class="text-[32px] font-bold text-caution"
 				x-data={ fmt.Sprintf("{ val: 0, target: %d }", stats.Streak) }
 				x-init="let f = () => { if(val < target) { val += Math.ceil((target - val) / 8); setTimeout(f, 30) } else { val = target } }; f()"
 				x-text="val"
 			>{ fmt.Sprintf("%d", stats.Streak) }</div>
-			<div class="subtitle">consecutive days</div>
-		</div>
-		<div class="card stat-card">
-			<h3><i data-lucide="trending-up" class="card-icon"></i> Points This Week</h3>
-			<div class="value" style="color: var(--purple)"
+			<div class="text-[13px] text-muted mt-1">consecutive days</div>
+		}
+		@StatCard("border-t-[var(--border)]") {
+			@CardTitle("trending-up", "Points This Week")
+			<div class="text-[32px] font-bold text-info"
 				x-data={ fmt.Sprintf("{ val: 0, target: %d }", weeklyReviews) }
 				x-init="let f = () => { if(val < target) { val += Math.ceil((target - val) / 8); setTimeout(f, 30) } else { val = target } }; f()"
 				x-text="val"
 			>{ fmt.Sprintf("%d", weeklyReviews) }</div>
-			<div class="subtitle">points reviewed</div>
-		</div>
+			<div class="text-[13px] text-muted mt-1">points reviewed</div>
+		}
 	</div>
 }
 
 templ Heatmap(activity []ActivityDay, streak int) {
-	<div style="display: flex; justify-content: space-between; align-items: center">
-		<h3><i data-lucide="activity" class="card-icon"></i> Activity (90 days)</h3>
+	<div class="flex justify-between items-center">
+		<h3 class="text-xs uppercase tracking-wide text-muted flex items-center gap-1.5"><i data-lucide="activity" class="w-3.5 h-3.5 shrink-0"></i> Activity (90 days)</h3>
 		if streak > 0 {
-			<span style="font-size: 13px; color: var(--orange); display: flex; align-items: center; gap: 4px">
-				<i data-lucide="flame" style="width:14px;height:14px"></i>
+			<span class="text-[13px] text-caution flex items-center gap-1">
+				<i data-lucide="flame" class="w-3.5 h-3.5"></i>
 				{ fmt.Sprintf("%d day streak", streak) }
 			</span>
 		}
 	</div>
 	if len(activity) == 0 {
-		<div class="empty-state" style="margin-top: 12px">
-			<i data-lucide="inbox" style="width:32px;height:32px"></i>
-			No activity yet
-		</div>
+		@EmptyState("inbox", "No activity yet")
 	} else {
-		<div class="heatmap" style="margin-top: 12px">
+		<div class="grid grid-cols-[repeat(13,1fr)] gap-[3px] mt-3">
 			for _, day := range activity {
-				<div class={ "heatmap-cell", heatmapClass(day.Count) } title={ fmt.Sprintf("%s: %d activities", day.Date, day.Count) }></div>
+				<div class={ "w-3.5 h-3.5 rounded-sm bg-[var(--border)]", heatmapClass(day.Count) } title={ fmt.Sprintf("%s: %d activities", day.Date, day.Count) }></div>
 			}
 		</div>
 	}
@@ -245,70 +218,64 @@ templ Heatmap(activity []ActivityDay, streak int) {
 }
 
 templ WeeklyReviewCard(wq WeeklyReviewSummary) {
-	<h3><i data-lucide="calendar" class="card-icon"></i> This Week's Reviews</h3>
+	@CardTitle("calendar", "This Week's Reviews")
 	if wq.ReviewsThisWeek == 0 {
-		<div class="empty-state" style="margin-top: 12px">
-			<i data-lucide="inbox" style="width:32px;height:32px"></i>
-			<p>No reviews this week yet. Use /review to start one!</p>
-		</div>
+		@EmptyState("inbox", "No reviews this week yet. Use /review to start one!")
 	} else {
-		<div class="grid grid-3" style="margin-top: 12px">
-			<div style="text-align: center">
-				<div style="font-size: 24px; font-weight: 700">{ fmt.Sprintf("%d", wq.ReviewsThisWeek) }</div>
-				<div style="font-size: 13px; color: var(--text-muted)">points reviewed</div>
+		<div class="grid grid-cols-3 gap-4 mt-3">
+			<div class="text-center">
+				<div class="text-2xl font-bold">{ fmt.Sprintf("%d", wq.ReviewsThisWeek) }</div>
+				<div class="text-[13px] text-muted">points reviewed</div>
 			</div>
-			<div style="text-align: center">
-				<div style="font-size: 24px; font-weight: 700; color: var(--green)">
+			<div class="text-center">
+				<div class="text-2xl font-bold text-success">
 					{ fmt.Sprintf("%.0f%%", func() float64 {
 						if wq.ReviewsThisWeek == 0 { return 0 }
 						return float64(wq.CorrectThisWeek) / float64(wq.ReviewsThisWeek) * 100
 					}()) }
 				</div>
-				<div style="font-size: 13px; color: var(--text-muted)">accuracy</div>
+				<div class="text-[13px] text-muted">accuracy</div>
 			</div>
-			<div style="text-align: center">
-				<div style="font-size: 24px; font-weight: 700; color: var(--accent)">{ fmt.Sprintf("%d", wq.TopicsCovered) }</div>
-				<div style="font-size: 13px; color: var(--text-muted)">topics</div>
+			<div class="text-center">
+				<div class="text-2xl font-bold text-primary">{ fmt.Sprintf("%d", wq.TopicsCovered) }</div>
+				<div class="text-[13px] text-muted">topics</div>
 			</div>
 		</div>
 	}
 }
 
 templ RecentReviews(sessions []RecentReviewSession) {
-	<h3><i data-lucide="history" class="card-icon"></i> Recent Reviews</h3>
+	@CardTitle("history", "Recent Reviews")
 	if len(sessions) == 0 {
-		<div class="empty-state" style="margin-top: 12px">
-			<i data-lucide="inbox" style="width:32px;height:32px"></i>
-			<p>No review sessions yet. Use /review on Telegram to start one!</p>
-		</div>
+		@EmptyState("inbox", "No review sessions yet. Use /review on Telegram to start one!")
 	} else {
 		for _, s := range sessions {
-			<div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border)">
+			<div class="flex justify-between items-center py-2 border-b border-[var(--border)]">
 				<div>
-					<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } style="font-size: 13px">
+					<a href={ templ.SafeURL(fmt.Sprintf("/topics/%s", s.TopicID)) } class="text-[13px]">
 						{ s.TopicName }
 					</a>
-					<span style="font-size: 12px; color: var(--text-muted); margin-left: 4px">
+					<span class="text-xs text-muted ml-1">
 						{ fmt.Sprintf("%d pts", s.PointCount) }
 					</span>
 				</div>
-				<div style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+				<div class="flex items-center gap-2 text-xs">
 					if s.OverallQuality != "" {
 						@QualityBadge(s.OverallQuality)
 					}
 					if s.Good > 0 {
-						<span style="color: var(--green)">{ fmt.Sprintf("%d Good", s.Good) }</span>
+						<span class="text-success">{ fmt.Sprintf("%d Good", s.Good) }</span>
 					}
 					if s.Weak > 0 {
-						<span style="color: var(--red)">{ fmt.Sprintf("%d Weak", s.Weak) }</span>
+						<span class="text-destructive">{ fmt.Sprintf("%d Weak", s.Weak) }</span>
 					}
-					<span style="color: var(--text-muted)">{ s.Timestamp[:10] }</span>
+					<span class="text-muted">{ s.Timestamp[:10] }</span>
 				</div>
 			</div>
 		}
-		<div style="text-align: center; margin-top: 8px">
-			<a href="/reviews?view=sessions" style="font-size: 13px; display: inline-flex; align-items: center; gap: 4px">
-				View all sessions <i data-lucide="arrow-right" style="width:14px;height:14px"></i>
+		<div class="text-center mt-2">
+			<a href="/reviews?view=sessions" class="text-[13px] inline-flex items-center gap-1">
+				View all sessions <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
 			</a>
 		</div>
 	}
@@ -329,10 +296,3 @@ func heatmapClass(count int) string {
 	}
 }
 
-func truncateStr(s string, n int) string {
-	runes := []rune(s)
-	if len(runes) <= n {
-		return s
-	}
-	return string(runes[:n]) + "..."
-}

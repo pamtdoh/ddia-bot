@@ -166,7 +166,6 @@ type ReviewSession struct {
 
 type DashboardSummary struct {
 	Stats         TotalStats
-	Chapters      []ChapterProgress
 	Activity      []ActivityDay
 	RecentReviews []RecentReviewSession
 	WeeklyReview  WeeklyReviewSummary
@@ -191,6 +190,8 @@ type TopicDetailView struct {
 	Related           []TopicWithState
 	RatingCounts      [5]int // index 1-4: Again/Hard/Good/Easy counts
 	TotalPointReviews int
+	Sessions          []ReviewSession
+	ReviewViewMode    string // "" (entries) or "sessions"
 }
 
 type ReviewsPageView struct {

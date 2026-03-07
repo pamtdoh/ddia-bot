@@ -7,17 +7,20 @@ import (
 	"time"
 )
 
+// BadgeBaseClass is the shared Tailwind class string for all badge components.
+const BadgeBaseClass = "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap"
+
 // StatusBadge renders a topic status badge.
 templ StatusBadge(status string) {
 	switch status {
 		case "unseen":
-			<span class="badge badge-unseen">Unseen</span>
+			<span class={ BadgeBaseClass, "badge-bg-unseen" }>Unseen</span>
 		case "learning":
-			<span class="badge badge-learning">Learning</span>
+			<span class={ BadgeBaseClass, "badge-bg-learning" }>Learning</span>
 		case "needs-review":
-			<span class="badge badge-needs-review">Needs Review</span>
+			<span class={ BadgeBaseClass, "badge-bg-needs-review" }>Needs Review</span>
 		case "solid":
-			<span class="badge badge-solid">Solid</span>
+			<span class={ BadgeBaseClass, "badge-bg-solid" }>Solid</span>
 	}
 }
 
@@ -25,15 +28,15 @@ templ StatusBadge(status string) {
 templ StrengthBadge(strength string) {
 	switch strength {
 		case "new":
-			<span class="badge badge-unseen"><span class="badge-dot" style="background: var(--text-muted)"></span> New</span>
+			<span class={ BadgeBaseClass, "badge-bg-unseen" }><span class="w-1.5 h-1.5 rounded-full bg-muted inline-block shrink-0"></span> New</span>
 		case "critical":
-			<span class="badge badge-critical"><span class="badge-dot" style="background: var(--red)"></span> Critical</span>
+			<span class={ BadgeBaseClass, "badge-bg-critical" }><span class="w-1.5 h-1.5 rounded-full bg-destructive inline-block shrink-0"></span> Critical</span>
 		case "weak":
-			<span class="badge badge-weak"><span class="badge-dot" style="background: var(--orange)"></span> Weak</span>
+			<span class={ BadgeBaseClass, "badge-bg-weak" }><span class="w-1.5 h-1.5 rounded-full bg-caution inline-block shrink-0"></span> Weak</span>
 		case "moderate":
-			<span class="badge badge-moderate"><span class="badge-dot" style="background: var(--yellow)"></span> Moderate</span>
+			<span class={ BadgeBaseClass, "badge-bg-moderate" }><span class="w-1.5 h-1.5 rounded-full bg-warning inline-block shrink-0"></span> Moderate</span>
 		case "strong":
-			<span class="badge badge-strong"><span class="badge-dot" style="background: var(--green)"></span> Strong</span>
+			<span class={ BadgeBaseClass, "badge-bg-strong" }><span class="w-1.5 h-1.5 rounded-full bg-success inline-block shrink-0"></span> Strong</span>
 	}
 }
 
@@ -41,15 +44,15 @@ templ StrengthBadge(strength string) {
 templ RatingBadge(rating int) {
 	switch rating {
 		case 1:
-			<span class="badge badge-again">Again</span>
+			<span class={ BadgeBaseClass, "badge-bg-again" }>Again</span>
 		case 2:
-			<span class="badge badge-hard">Hard</span>
+			<span class={ BadgeBaseClass, "badge-bg-hard" }>Hard</span>
 		case 3:
-			<span class="badge badge-good">Good</span>
+			<span class={ BadgeBaseClass, "badge-bg-good" }>Good</span>
 		case 4:
-			<span class="badge badge-easy">Easy</span>
+			<span class={ BadgeBaseClass, "badge-bg-easy" }>Easy</span>
 		default:
-			<span class="badge badge-unseen">—</span>
+			<span class={ BadgeBaseClass, "badge-bg-unseen" }>—</span>
 	}
 }
 
@@ -57,11 +60,11 @@ templ RatingBadge(rating int) {
 templ QualityBadge(quality string) {
 	switch quality {
 		case "strong":
-			<span class="badge badge-good">Strong</span>
+			<span class={ BadgeBaseClass, "badge-bg-good" }>Strong</span>
 		case "mixed":
-			<span class="badge badge-hard">Mixed</span>
+			<span class={ BadgeBaseClass, "badge-bg-hard" }>Mixed</span>
 		case "weak":
-			<span class="badge badge-again">Weak</span>
+			<span class={ BadgeBaseClass, "badge-bg-again" }>Weak</span>
 	}
 }
 
@@ -69,13 +72,13 @@ templ QualityBadge(quality string) {
 templ RecallTypeBadge(recallType string) {
 	switch recallType {
 		case "unprompted":
-			<span class="badge badge-good">Unprompted</span>
+			<span class={ BadgeBaseClass, "badge-bg-good" }>Unprompted</span>
 		case "nudged":
-			<span class="badge badge-hard">Nudged</span>
+			<span class={ BadgeBaseClass, "badge-bg-hard" }>Nudged</span>
 		case "missed":
-			<span class="badge badge-again">Missed</span>
+			<span class={ BadgeBaseClass, "badge-bg-again" }>Missed</span>
 		default:
-			<span class="badge badge-unseen">{ recallType }</span>
+			<span class={ BadgeBaseClass, "badge-bg-unseen" }>{ recallType }</span>
 	}
 }
 
@@ -83,13 +86,13 @@ templ RecallTypeBadge(recallType string) {
 templ CardStateBadge(state int) {
 	switch state {
 		case 0:
-			<span class="badge badge-unseen">New</span>
+			<span class={ BadgeBaseClass, "badge-bg-unseen" }>New</span>
 		case 1:
-			<span class="badge badge-learning">Learning</span>
+			<span class={ BadgeBaseClass, "badge-bg-learning" }>Learning</span>
 		case 2:
-			<span class="badge badge-solid">Review</span>
+			<span class={ BadgeBaseClass, "badge-bg-solid" }>Review</span>
 		case 3:
-			<span class="badge badge-needs-review">Relearning</span>
+			<span class={ BadgeBaseClass, "badge-bg-needs-review" }>Relearning</span>
 	}
 }
 
@@ -97,30 +100,35 @@ templ CardStateBadge(state int) {
 templ SourceBadge(source string) {
 	switch source {
 		case "book":
-			<span class="badge badge-solid" style="font-size: 12px">book</span>
+			<span class={ BadgeBaseClass, "badge-bg-solid" }>book</span>
 		case "conversation":
-			<span class="badge badge-learning" style="font-size: 12px">conversation</span>
+			<span class={ BadgeBaseClass, "badge-bg-learning" }>conversation</span>
 		case "research":
-			<span class="badge badge-moderate" style="font-size: 12px">research</span>
+			<span class={ BadgeBaseClass, "badge-bg-moderate" }>research</span>
 		default:
-			<span class="badge badge-unseen" style="font-size: 12px">{ source }</span>
+			<span class={ BadgeBaseClass, "badge-bg-unseen" }>{ source }</span>
 	}
 }
 
-// LearnMore renders a collapsible "Learn More" section (WHOOP-inspired progressive disclosure).
+// LearnMore renders a collapsible "Learn More" section.
 templ LearnMore(title, content string) {
-	<details class="learn-more">
-		<summary class="learn-more-toggle"><i data-lucide="info" style="width:13px;height:13px"></i> { title }</summary>
-		<div class="learn-more-content">
+	<details class="mt-3 border-t border-[var(--border)] pt-2">
+		<summary class="text-[13px] text-primary cursor-pointer list-none flex items-center gap-1 select-none hover:underline [&::-webkit-details-marker]:hidden">
+			<i data-lucide="info" class="w-[13px] h-[13px]"></i> { title }
+		</summary>
+		<div class="text-[13px] text-muted mt-2 leading-relaxed px-3 py-2 bg-surface-2 rounded-lg">
 			{ content }
 		</div>
 	</details>
 }
 
 // ProgressBar renders a percentage progress bar.
+// shadcn Progress root: relative h-2 w-full overflow-hidden rounded-full bg-primary/20
+// shadcn Progress indicator: h-full w-full flex-1 bg-primary transition-all
+// We keep dynamic color via style= since Tailwind CDN can't do arbitrary CSS var colors.
 templ ProgressBar(pct float64, color string) {
-	<div class="progress-bar">
-		<div class="progress-fill" style={ fmt.Sprintf("width: %.0f%%; background: var(--%s)", clampPct(pct), color) }></div>
+	<div class="relative h-2 w-full overflow-hidden rounded-full bg-[var(--border)]">
+		<div class="h-full flex-1 rounded-full transition-all progress-stripe" style={ fmt.Sprintf("width: %.0f%%; background: var(--%s)", clampPct(pct), color) }></div>
 	</div>
 }
 
@@ -151,6 +159,25 @@ func ChapterBookURL(chapter int) string {
 	return fmt.Sprintf("/docs/ddia/#/ch%02d", chapter)
 }
 
+// duePointsStyle returns a CSS color style: red if count > 0, green otherwise.
+func duePointsStyle(count int) string {
+	if count > 0 {
+		return "color: var(--red)"
+	}
+	return "color: var(--green)"
+}
+
+// thresholdColor returns "green", "yellow", or "red" based on value vs two thresholds.
+func thresholdColor(value, greenMin, yellowMin float64) string {
+	if value >= greenMin {
+		return "green"
+	}
+	if value >= yellowMin {
+		return "yellow"
+	}
+	return "red"
+}
+
 func clampPct(pct float64) float64 {
 	if pct < 0 {
 		return 0
@@ -161,20 +188,31 @@ func clampPct(pct float64) float64 {
 	return pct
 }
 
-// relativeDue formats a due date as a relative string like "due in 2d" or "overdue 3d".
-func relativeDue(due *string) string {
+// parseDue parses a due date string in either RFC3339-ish or space-separated format.
+func parseDue(due *string) (time.Time, bool) {
 	if due == nil {
-		return ""
+		return time.Time{}, false
 	}
 	t, err := time.Parse("2006-01-02T15:04:05Z", *due)
 	if err != nil {
 		t, err = time.Parse("2006-01-02 15:04:05", *due)
 	}
 	if err != nil {
-		return *due
+		return time.Time{}, false
 	}
-	now := time.Now()
-	days := int(t.Sub(now).Hours() / 24)
+	return t, true
+}
+
+// relativeDue formats a due date as a relative string like "due in 2d" or "overdue 3d".
+func relativeDue(due *string) string {
+	t, ok := parseDue(due)
+	if !ok {
+		if due != nil {
+			return *due
+		}
+		return ""
+	}
+	days := int(t.Sub(time.Now()).Hours() / 24)
 	switch {
 	case days < -1:
 		return fmt.Sprintf("overdue %dd", -days)
@@ -191,14 +229,8 @@ func relativeDue(due *string) string {
 
 // dueDateColor returns a CSS style for overdue dates (red) or empty for future dates.
 func dueDateColor(due *string) string {
-	if due == nil {
-		return ""
-	}
-	t, err := time.Parse("2006-01-02T15:04:05Z", *due)
-	if err != nil {
-		t, err = time.Parse("2006-01-02 15:04:05", *due)
-	}
-	if err != nil {
+	t, ok := parseDue(due)
+	if !ok {
 		return ""
 	}
 	if t.Before(time.Now()) {
@@ -209,9 +241,19 @@ func dueDateColor(due *string) string {
 
 // Helpers for chart data JSON generation
 
+// truncateStr truncates a string to n runes and appends "..." if needed.
+func truncateStr(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	return string(runes[:n]) + "..."
+}
+
 func chapterProgressChartJSON(chapters []ChapterProgress) string {
-	var labels []string
-	var seen, totals []int
+	labels := make([]string, 0, len(chapters))
+	seen := make([]int, 0, len(chapters))
+	totals := make([]int, 0, len(chapters))
 	for _, ch := range chapters {
 		labels = append(labels, fmt.Sprintf("Ch%d", ch.Chapter))
 		seen = append(seen, ch.Seen)
@@ -264,19 +306,27 @@ func strengthChartJSON(dist StrengthDistribution) string {
 	return string(b)
 }
 
+var forecastColorMap = map[string]string{
+	"green":  "#3fb950",
+	"yellow": "#d29922",
+	"red":    "#f85149",
+}
+
+var ratingColorMap = map[int]string{
+	1: "#f85149", // Again - red
+	2: "#e3b341", // Hard - orange
+	3: "#d29922", // Good - yellow
+	4: "#3fb950", // Easy - green
+}
+
 func forecastChartJSON(forecast []ReviewForecastDay) string {
-	var labels []string
-	var data []int
-	var colors []string
-	colorMap := map[string]string{
-		"green":  "#3fb950",
-		"yellow": "#d29922",
-		"red":    "#f85149",
-	}
+	labels := make([]string, 0, len(forecast))
+	data := make([]int, 0, len(forecast))
+	colors := make([]string, 0, len(forecast))
 	for _, d := range forecast {
 		labels = append(labels, d.Date[5:]) // "MM-DD"
 		data = append(data, d.Count)
-		c := colorMap[d.ColorClass]
+		c := forecastColorMap[d.ColorClass]
 		if c == "" {
 			c = "#3fb950"
 		}
@@ -309,19 +359,13 @@ func forecastChartJSON(forecast []ReviewForecastDay) string {
 }
 
 func pointRatingChartJSON(reviews []PointReviewLogEntry) string {
-	var labels []string
-	var data []int
-	var colors []string
-	colorMap := map[int]string{
-		1: "#f85149", // Again - red
-		2: "#e3b341", // Hard - orange
-		3: "#d29922", // Good - yellow
-		4: "#3fb950", // Easy - green
-	}
+	labels := make([]string, 0, len(reviews))
+	data := make([]int, 0, len(reviews))
+	colors := make([]string, 0, len(reviews))
 	for _, r := range reviews {
 		labels = append(labels, r.Timestamp[5:10]) // "MM-DD"
 		data = append(data, r.Rating)
-		c := colorMap[r.Rating]
+		c := ratingColorMap[r.Rating]
 		if c == "" {
 			c = "#8b949e"
 		}
