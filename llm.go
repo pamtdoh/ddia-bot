@@ -449,7 +449,7 @@ func runClaude(prompt string, withTools bool, modelEnv, effortEnv string, sessio
 
 	args := []string{"-p", prompt, "--output-format", "text", "--model", model}
 	if withTools {
-		args = append(args, "--allowedTools", "Bash")
+		args = append(args, "--allowedTools", "Bash,WebSearch,Read")
 	}
 	args = append(args, sessionArgs...)
 
